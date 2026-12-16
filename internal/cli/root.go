@@ -56,7 +56,7 @@ func Execute(version string) int {
 func (a *app) root() *cobra.Command {
 	root := &cobra.Command{
 		Use:   "interlace",
-		Short: "Universal agentic interface layer: teach any AI any software",
+		Short: i18n.T("Universal agentic interface layer: teach any AI any software"),
 		Long: `Interlace points an AI (WrAPI by default, or any OpenAI-compatible backend)
 at anything — a project, a file, a program on PATH — and helps you understand,
 use, document and develop it. It detects the target, picks matching skills
@@ -216,6 +216,7 @@ func (a *app) completeDrivers(cmd *cobra.Command, _ []string, _ string) ([]strin
 // styleHelp colors headings in help output when color is on.
 func (a *app) styleHelp(root *cobra.Command) {
 	cobra.AddTemplateFunc("head", func(s string) string {
+		s = i18n.T(s)
 		if !ui.ColorEnabled(a.noColor || hasFlag("--no-color"), os.Stdout) {
 			return s
 		}

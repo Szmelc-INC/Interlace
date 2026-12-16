@@ -130,7 +130,7 @@ func newModel(ctx context.Context, e *engine.Engine, input string) *model {
 	m.lib.pv = viewport.New(40, 20)
 	in.Placeholder = i18n.T(in.Placeholder)
 	m.in = in
-	m.doc = "# Interlace\n\nInspecting `" + input + "`…"
+	m.doc = "# Interlace\n\n" + i18n.T("Inspecting `%s`…", input)
 	return m
 }
 
@@ -196,7 +196,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case inspectMsg:
 		if msg.err != nil {
 			m.errMsg = msg.err.Error()
-			m.doc = "# Interlace\n\nCould not inspect `" + m.input + "`. Use `:target PATH`."
+			m.doc = "# Interlace\n\n" + i18n.T("Could not inspect `%s`. Use `:target PATH`.", m.input)
 		} else {
 			m.tgt = &msg.t
 			m.doc = m.targetDoc()
@@ -436,7 +436,7 @@ func (m *model) command(line string) tea.Cmd {
 			arg = "."
 		}
 		m.input, m.tgt = arg, nil
-		m.doc = "# Interlace\n\nInspecting `" + arg + "`…"
+		m.doc = "# Interlace\n\n" + i18n.T("Inspecting `%s`…", arg)
 		m.render()
 		return m.inspect()
 	case "driver", "d":
@@ -501,28 +501,28 @@ func (m *model) paletteItems() []item {
 		if !r.Ready {
 			continue
 		}
-		items = append(items, item{":" + r.Name, r.Summary, ":" + r.Name})
+		items = append(items, item{":" + r.Name, i18n.T(r.Summary), ":" + r.Name})
 	}
 	return append(items,
-		item{":library", "browse history, wiki pages, skills, recipes (f3)", ":library"},
-		item{":history", "past questions and answers", ":history"},
-		item{":wiki", "stored wiki pages", ":wiki"},
-		item{":chat", "back to the chat (f2)", ":chat"},
-		item{":settings", "configuration, environment, language (f4)", ":settings"},
-		item{":recipe", "set the recipe used by enter", ":recipe "},
-		item{":target", "inspect another path or program", ":target "},
-		item{":driver", "use another WrAPI driver (empty = default)", ":driver "},
-		item{":runner", "ask, agent or chain:NAME for enter", ":runner "},
-		item{":agent", "let an agent work on the target now", ":agent "},
-		item{":role", "WrAPI role prompt for agents and chains", ":role "},
-		item{":policy", "read, write, exec or full for this session", ":policy "},
-		item{":runs", "WrAPI agent and chain runs", ":runs"},
-		item{":dry", "toggle dry run (show the request)", ":dry"},
-		item{":inspect", "show the target", ":inspect"},
-		item{":skills", "list skills", ":skills"},
-		item{":recipes", "list recipes", ":recipes"},
-		item{":help", "keys and commands", ":help"},
-		item{":q", "quit", ":q"},
+		item{":library", i18n.T("browse history, wiki pages, skills, recipes (f3)"), ":library"},
+		item{":history", i18n.T("past questions and answers"), ":history"},
+		item{":wiki", i18n.T("stored wiki pages"), ":wiki"},
+		item{":chat", i18n.T("back to the chat (f2)"), ":chat"},
+		item{":settings", i18n.T("configuration, environment, language (f4)"), ":settings"},
+		item{":recipe", i18n.T("set the recipe used by enter"), ":recipe "},
+		item{":target", i18n.T("inspect another path or program"), ":target "},
+		item{":driver", i18n.T("use another WrAPI driver (empty = default)"), ":driver "},
+		item{":runner", i18n.T("ask, agent or chain:NAME for enter"), ":runner "},
+		item{":agent", i18n.T("let an agent work on the target now"), ":agent "},
+		item{":role", i18n.T("WrAPI role prompt for agents and chains"), ":role "},
+		item{":policy", i18n.T("read, write, exec or full for this session"), ":policy "},
+		item{":runs", i18n.T("WrAPI agent and chain runs"), ":runs"},
+		item{":dry", i18n.T("toggle dry run (show the request)"), ":dry"},
+		item{":inspect", i18n.T("show the target"), ":inspect"},
+		item{":skills", i18n.T("list skills"), ":skills"},
+		item{":recipes", i18n.T("list recipes"), ":recipes"},
+		item{":help", i18n.T("keys and commands"), ":help"},
+		item{":q", i18n.T("quit"), ":q"},
 	)
 }
 
@@ -539,7 +539,7 @@ func (m *model) filter() {
 
 func (m *model) targetDoc() string {
 	if m.tgt == nil {
-		return "# Interlace\n\nNo target."
+		return "# Interlace\n\n" + i18n.T("No target.")
 	}
 	t := m.tgt
 	var b strings.Builder
@@ -567,7 +567,7 @@ func (m *model) targetDoc() string {
 	for _, n := range t.Notes {
 		fmt.Fprintf(&b, "- _%s_\n", n)
 	}
-	b.WriteString("\nType a question and press **enter**, or **tab** for the palette (`:explain`, `:tldr`, `:skill`, …).\n")
+	b.WriteString("\n" + i18n.T("Type a question and press **enter**, or **tab** for the palette (`:explain`, `:tldr`, `:skill`, …).") + "\n")
 	return b.String()
 }
 
@@ -606,7 +606,7 @@ func (m *model) View() string {
 	}
 	switch m.over {
 	case help:
-		body = m.overlayBox(helpText, m.vp.Height)
+		body = m.overlayBox(i18n.T(helpText), m.vp.Height)
 	case palette:
 		body = m.overlayBox(m.paletteView(), m.vp.Height)
 	}
@@ -619,7 +619,7 @@ func (m *model) View() string {
 		}
 	}
 	if m.busy {
-		status = m.spin.View() + " " + m.st.Accent.Render("asking") + " " + m.st.Muted.Render(m.status) + m.st.Muted.Render(" · esc cancels")
+		status = m.spin.View() + " " + m.st.Accent.Render(i18n.T("asking")) + " " + m.st.Muted.Render(m.status) + m.st.Muted.Render(" · "+i18n.T("esc cancels"))
 	}
 	if m.errMsg != "" {
 		status = m.st.Danger.Render("✗ " + trunc(m.errMsg, m.w-3))
@@ -634,7 +634,7 @@ func (m *model) overlayBox(content string, height int) string {
 
 func (m *model) paletteView() string {
 	var b strings.Builder
-	b.WriteString(m.st.Head.Render("Command palette") + m.st.Muted.Render("  type to filter · ↑↓ · enter · esc") + "\n\n")
+	b.WriteString(m.st.Head.Render(i18n.T("Command palette")) + m.st.Muted.Render("  "+i18n.T("type to filter · ↑↓ · enter · esc")) + "\n\n")
 	limit := max(3, m.vp.Height-6)
 	start := max(0, m.cursor-limit+1)
 	for i := start; i < len(m.items) && i < start+limit; i++ {
@@ -646,7 +646,7 @@ func (m *model) paletteView() string {
 		b.WriteString(line + "\n")
 	}
 	if len(m.items) == 0 {
-		b.WriteString(m.st.Muted.Render("no match"))
+		b.WriteString(m.st.Muted.Render(i18n.T("no match")))
 	}
 	return strings.TrimRight(b.String(), "\n")
 }

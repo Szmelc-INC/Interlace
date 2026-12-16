@@ -224,7 +224,7 @@ func (a *app) composeCmd() *cobra.Command {
 	var f runFlags
 	c := &cobra.Command{
 		Use:   "compose RECIPE [TARGET] [QUESTION…]",
-		Short: "Show the request a recipe would send (same as RECIPE --dry-run)",
+		Short: i18n.T("Show the request a recipe would send (same as RECIPE --dry-run)"),
 		Args:  cobra.MinimumNArgs(1),
 		ValidArgsFunction: func(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
 			if len(args) == 0 {

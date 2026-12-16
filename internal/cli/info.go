@@ -11,6 +11,7 @@ import (
 
 	"github.com/Szmelc-INC/Interlace/internal/config"
 	"github.com/Szmelc-INC/Interlace/internal/engine"
+	"github.com/Szmelc-INC/Interlace/internal/i18n"
 	"github.com/Szmelc-INC/Interlace/internal/recipe"
 	"github.com/Szmelc-INC/Interlace/internal/skill"
 	"github.com/Szmelc-INC/Interlace/internal/wiki"
@@ -19,7 +20,7 @@ import (
 func (a *app) inspectCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "inspect [TARGET]",
-		Short: "Detect what a target is and which skills match",
+		Short: i18n.T("Detect what a target is and which skills match"),
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			e, err := a.engine()
@@ -90,7 +91,7 @@ func (a *app) skillsCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:     "skills",
 		Aliases: []string{"skill-list"},
-		Short:   "List skills (built-in, user, project)",
+		Short:   i18n.T("List skills (built-in, user, project)"),
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			e, err := a.engine()
@@ -115,7 +116,7 @@ func (a *app) skillsCmd() *cobra.Command {
 	}
 	show := &cobra.Command{
 		Use:               "show NAME",
-		Short:             "Print a skill as SKILL.md",
+		Short:             i18n.T("Print a skill as SKILL.md"),
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: a.completeSkills,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -139,7 +140,7 @@ func (a *app) skillsCmd() *cobra.Command {
 	}
 	path := &cobra.Command{
 		Use:   "path",
-		Short: "Print the skill directories, lowest precedence first",
+		Short: i18n.T("Print the skill directories, lowest precedence first"),
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, cwd, err := a.load()
@@ -175,7 +176,7 @@ func (a *app) completeSkills(_ *cobra.Command, _ []string, _ string) ([]string, 
 func (a *app) recipesCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "recipes",
-		Short: "List recipes (what Interlace can do with a target)",
+		Short: i18n.T("List recipes (what Interlace can do with a target)"),
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			all := recipe.All()
@@ -204,7 +205,7 @@ func (a *app) recipesCmd() *cobra.Command {
 func (a *app) pagesCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "pages [SLUG [RECIPE]]",
-		Short: "List or print pages stored in the local wiki",
+		Short: i18n.T("List or print pages stored in the local wiki"),
 		Long: `List or print pages stored in the local wiki.
 
 Without arguments every page is listed; SLUG lists one target's pages;
@@ -254,7 +255,7 @@ any recipe run with --save.`,
 	}
 	c.AddCommand(&cobra.Command{
 		Use:   "path",
-		Short: "Print the wiki root directory",
+		Short: i18n.T("Print the wiki root directory"),
 		Args:  cobra.NoArgs,
 		Run:   func(*cobra.Command, []string) { fmt.Println(engine.WikiDir()) },
 	})
@@ -299,7 +300,7 @@ func completePages(_ *cobra.Command, args []string, _ string) ([]string, cobra.S
 func (a *app) driversCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "drivers",
-		Short: "List the provider's drivers / models",
+		Short: i18n.T("List the provider's drivers / models"),
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			e, err := a.engine()
@@ -331,7 +332,7 @@ func (a *app) driversCmd() *cobra.Command {
 func (a *app) configCmd() *cobra.Command {
 	c := &cobra.Command{
 		Use:   "config",
-		Short: "Print the effective configuration and where it comes from",
+		Short: i18n.T("Print the effective configuration and where it comes from"),
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, _, err := a.load()
@@ -351,7 +352,7 @@ func (a *app) configCmd() *cobra.Command {
 	}
 	c.AddCommand(&cobra.Command{
 		Use:   "path",
-		Short: "Print the user config file path",
+		Short: i18n.T("Print the user config file path"),
 		Args:  cobra.NoArgs,
 		Run:   func(*cobra.Command, []string) { fmt.Println(config.UserFile()) },
 	})
@@ -361,7 +362,7 @@ func (a *app) configCmd() *cobra.Command {
 func (a *app) versionCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
-		Short: "Print the version",
+		Short: i18n.T("Print the version"),
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if a.json {
@@ -376,7 +377,7 @@ func (a *app) versionCmd() *cobra.Command {
 func (a *app) tuiCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "tui [TARGET]",
-		Short: "Open the terminal UI",
+		Short: i18n.T("Open the terminal UI"),
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			in := "."

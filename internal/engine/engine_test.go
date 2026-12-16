@@ -324,3 +324,20 @@ func TestRunnerDispatch(t *testing.T) {
 		}
 	}
 }
+
+func TestAnswerLanguage(t *testing.T) {
+	d := project(t)
+	e := newEngine(t, d, "read")
+	ctx := context.Background()
+	for setting, want := range map[string]string{"pl": "Write the answer in Polish", "Klingon": "Write the answer in Klingon", "auto": "", "": ""} {
+		e.Config.AnswerLanguage = setting
+		pl, err := e.Plan(ctx, Job{Recipe: "explain", Input: d})
+		if err != nil {
+			t.Fatal(err)
+		}
+		has := strings.Contains(pl.Prompt.Role, "Write the answer in")
+		if (want == "") == has || (want != "" && !strings.Contains(pl.Prompt.Role, want)) {
+			t.Errorf("answer_language %q: role %q", setting, pl.Prompt.Role)
+		}
+	}
+}

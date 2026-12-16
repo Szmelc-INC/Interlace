@@ -1,8 +1,11 @@
 package i18n
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -61,5 +64,32 @@ func TestLoadAndFallback(t *testing.T) {
 	}
 	if T(key) != key {
 		t.Error("unknown language must fall back to English")
+	}
+}
+
+var verb = regexp.MustCompile(`%[-+# 0-9.]*[a-zA-Z%]`)
+
+// TestBuiltinPacks checks every embedded pack: valid JSON, no empty
+// values, and the same fmt verbs in the same order as the English key, so
+// a translation can never break T(key, args…).
+func TestBuiltinPacks(t *testing.T) {
+	ents, err := builtin.ReadDir("locales")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range ents {
+		data, _ := builtin.ReadFile("locales/" + e.Name())
+		cat := map[string]string{}
+		if err := json.Unmarshal(data, &cat); err != nil {
+			t.Fatalf("%s: %v", e.Name(), err)
+		}
+		for k, v := range cat {
+			if strings.TrimSpace(v) == "" {
+				t.Errorf("%s: empty translation for %q", e.Name(), k)
+			}
+			if a, b := verb.FindAllString(k, -1), verb.FindAllString(v, -1); strings.Join(a, " ") != strings.Join(b, " ") {
+				t.Errorf("%s: verbs %v in %q but %v in %q", e.Name(), a, k, b, v)
+			}
+		}
 	}
 }
