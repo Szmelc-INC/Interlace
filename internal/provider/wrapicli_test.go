@@ -43,9 +43,21 @@ func fakeWrapi(args []string) int {
 		_ = enc.Encode(map[string]any{"type": "action", "step": 1, "action": map[string]string{"tool": "read", "arg": "go.mod"}, "ok": true})
 		_ = enc.Encode(map[string]any{"type": "error", "run": "agent-1", "text": "site refused"})
 		return 1
-	case args[0] == "agent":
-		_ = enc.Encode(map[string]any{"type": "action", "run": "agent-2", "step": 2, "action": map[string]string{"tool": "edit", "arg": "main.go"}, "ok": true})
+	case args[0] == "agent" && strings.Contains(all, " run "):
+		_ = enc.Encode(map[string]any{"type": "action", "step": 2, "action": map[string]string{"tool": "edit", "arg": "main.go"}, "ok": true})
 		_ = enc.Encode(map[string]any{"type": "done", "step": 3, "ok": true, "text": "AGENT " + all})
+	case all == "agent -json ps":
+		fmt.Println(`[{"id":"agent-1","task":"fix it","dir":"/srv","status":"running","step":4,"updated":"2026-12-16T10:00:00Z"}]`)
+	case all == "chain -json ps":
+		fmt.Println(`[{"id":"chain-1","chain":"council","status":"stopped","round":2,"updated":"2026-12-16T11:00:00Z"}]`)
+	case all == "agent -json -n 50 log agent-1":
+		fmt.Println(`{"type":"action","step":1,"action":{"tool":"read","arg":"a.go"},"ok":true}`)
+		fmt.Println(`{"type":"done","step":2,"ok":true,"text":"fixed"}`)
+	case all == "agent stop agent-1", all == "chain -bg resume chain-1":
+	case all == "history -json -n 5 list":
+		fmt.Println(`[{"id":"c1","title":"hello","drivers":["google-ai"],"turns":2,"last":"2026-12-16T09:00:00Z"}]`)
+	case all == "history export c1":
+		fmt.Println("# hello")
 	default:
 		fmt.Fprintln(os.Stderr, "unknown:", all)
 		return 2
@@ -114,8 +126,8 @@ func TestWrAPICLIAgent(t *testing.T) {
 			t.Errorf("agent answer lacks %q: %s", want, a.Text)
 		}
 	}
-	if strings.Contains(a.Text, "-net") || a.Run != "agent-2" {
-		t.Errorf("flags/run: %s run=%q", a.Text, a.Run)
+	if strings.Contains(a.Text, "-net") {
+		t.Errorf("flags: %s", a.Text)
 	}
 	if len(evs) != 2 || evs[0].Tool != "edit" || evs[0].Arg != "main.go" || evs[0].Step != "2" {
 		t.Errorf("agent events: %+v", evs)
@@ -132,5 +144,34 @@ func TestWrAPICLIMissingBinary(t *testing.T) {
 	p, _ := New("wrapi", Settings{Bin: "/nonexistent/wrapi"})
 	if _, err := p.(*WrAPI).Chains(context.Background()); err == nil || !strings.Contains(err.Error(), "wrapi") {
 		t.Fatalf("missing binary: %v", err)
+	}
+}
+
+func TestWrAPIRunsAndHistory(t *testing.T) {
+	w := fake(t)
+	ctx := context.Background()
+	rs, err := w.Runs(ctx)
+	if err != nil || len(rs) != 2 || rs[0].ID != "chain-1" || rs[1].Kind != "agent" || !rs[1].Active() || rs[1].Step != 4 {
+		t.Fatalf("runs: %+v %v", rs, err)
+	}
+	evs, err := w.RunLog(ctx, "agent", "agent-1", 50)
+	if err != nil || len(evs) != 2 || evs[0].Tool != "read" || evs[1].Text != "fixed" {
+		t.Fatalf("log: %+v %v", evs, err)
+	}
+	if err := w.StopRun(ctx, "agent", "agent-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.ResumeRun(ctx, "chain", "chain-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.StopRun(ctx, "bogus", "x"); err == nil {
+		t.Fatal("bad kind accepted")
+	}
+	cs, err := w.Conversations(ctx, 5)
+	if err != nil || len(cs) != 1 || cs[0].Title != "hello" {
+		t.Fatalf("conversations: %+v %v", cs, err)
+	}
+	if txt, err := w.ConversationText(ctx, "c1"); err != nil || !strings.Contains(txt, "# hello") {
+		t.Fatalf("export: %q %v", txt, err)
 	}
 }

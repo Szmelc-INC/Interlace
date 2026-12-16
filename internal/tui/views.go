@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
@@ -75,6 +76,13 @@ type docMsg struct {
 	err error
 }
 
+type actionMsg struct {
+	text string
+	err  error
+}
+
+type refreshMsg struct{ src int }
+
 func (m *model) setView(v view) tea.Cmd {
 	m.view, m.over, m.errMsg = v, none, ""
 	m.in.SetValue("")
@@ -138,12 +146,42 @@ func (m *model) libUpdate(msg tea.Msg) (tea.Cmd, bool) {
 		if msg.err != nil {
 			m.lib.err = msg.err.Error()
 		}
+		keep := ""
+		if m.lib.cur < len(m.lib.items) {
+			keep = m.lib.items[m.lib.cur].ID
+		}
 		m.lib.all, m.lib.docID = msg.items, ""
 		if m.lib.all == nil {
 			m.lib.all = []library.Item{}
 		}
 		m.refilter(true)
-		return m.loadDoc(), true
+		for i, it := range m.lib.items {
+			if it.ID == keep {
+				m.lib.cur = i
+			}
+		}
+		cmds := []tea.Cmd{m.loadDoc()}
+		if lv, ok := m.lib.sources[msg.src].(library.Live); ok && lv.Live(m.lib.all) {
+			src := msg.src
+			cmds = append(cmds, tea.Tick(library.RefreshEvery, func(time.Time) tea.Msg { return refreshMsg{src} }))
+		}
+		return tea.Batch(cmds...), true
+	case refreshMsg:
+		if msg.src != m.lib.src || m.view != viewLibrary || m.lib.loading {
+			return nil, true
+		}
+		i, s := m.lib.src, m.lib.sources[m.lib.src]
+		return func() tea.Msg {
+			items, err := s.List(m.ctx)
+			return listMsg{i, items, err}
+		}, true
+	case actionMsg:
+		if msg.err != nil {
+			m.errMsg = msg.err.Error()
+		} else {
+			m.status = msg.text
+		}
+		return m.loadList(), true
 	case docMsg:
 		if msg.id != m.lib.docID {
 			return nil, true
@@ -210,7 +248,34 @@ func (m *model) libKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	case "ctrl+o":
 		return m.useInChat(), true
 	}
+	if act, ok := m.lib.sources[m.lib.src].(library.Actor); ok && m.lib.cur < len(m.lib.items) {
+		it := m.lib.items[m.lib.cur]
+		for _, a := range act.Actions(it) {
+			if a.Key == k.String() {
+				return func() tea.Msg {
+					text, err := act.Do(m.ctx, it, a.Key)
+					return actionMsg{text, err}
+				}, true
+			}
+		}
+	}
 	return nil, false
+}
+
+// libHints lists the actions of the selected item for the status line.
+func (m *model) libHints() string {
+	if len(m.lib.sources) == 0 || m.lib.cur >= len(m.lib.items) {
+		return ""
+	}
+	act, ok := m.lib.sources[m.lib.src].(library.Actor)
+	if !ok {
+		return ""
+	}
+	var hs []string
+	for _, a := range act.Actions(m.lib.items[m.lib.cur]) {
+		hs = append(hs, a.Key+" "+i18n.T(a.Label))
+	}
+	return strings.Join(hs, " · ")
 }
 
 // libEsc closes the full preview, then clears the filter.

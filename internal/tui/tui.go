@@ -25,6 +25,7 @@ import (
 	"github.com/Szmelc-INC/Interlace/internal/engine"
 	"github.com/Szmelc-INC/Interlace/internal/i18n"
 	"github.com/Szmelc-INC/Interlace/internal/library"
+	"github.com/Szmelc-INC/Interlace/internal/policy"
 	"github.com/Szmelc-INC/Interlace/internal/provider"
 	"github.com/Szmelc-INC/Interlace/internal/recipe"
 	"github.com/Szmelc-INC/Interlace/internal/target"
@@ -78,6 +79,28 @@ type model struct {
 
 	view view
 	lib  libState
+
+	runner   string            // "" = the recipe's own
+	steer    provider.Steering // WrAPI prompts for agents and chains
+	progress []string          // agent/chain events of the latest job
+	evCh     chan provider.Event
+	answer   string
+}
+
+// eventMsg carries one agent or chain event; ch delivers the next one.
+type eventMsg struct {
+	e  provider.Event
+	ch chan provider.Event
+}
+
+func waitEvent(ch chan provider.Event) tea.Cmd {
+	return func() tea.Msg {
+		e, ok := <-ch
+		if !ok {
+			return nil
+		}
+		return eventMsg{e, ch}
+	}
 }
 
 type inspectMsg struct {
@@ -124,12 +147,20 @@ func (m *model) inspect() tea.Cmd {
 }
 
 func (m *model) runJob(question string) tea.Cmd {
-	j := engine.Job{Recipe: m.recipe, Input: m.input, Question: question}
+	ch := make(chan provider.Event, 256)
+	j := engine.Job{Recipe: m.recipe, Input: m.input, Question: question, Runner: m.runner, Steering: m.steer,
+		OnEvent: func(e provider.Event) {
+			select {
+			case ch <- e:
+			default: // never block the run on a slow screen
+			}
+		}}
 	ctx, cancel := context.WithCancel(m.ctx)
-	m.cancel, m.busy, m.errMsg = cancel, true, ""
+	m.cancel, m.busy, m.errMsg, m.progress, m.evCh = cancel, true, "", nil, ch
 	m.status = fmt.Sprintf("%s · %s", m.recipe, m.e.Provider.Name())
 	dry, driver := m.dry, m.driver
-	return tea.Batch(m.spin.Tick, func() tea.Msg {
+	return tea.Batch(m.spin.Tick, waitEvent(ch), func() tea.Msg {
+		defer close(ch)
 		defer cancel()
 		start := time.Now()
 		pl, err := m.e.Plan(ctx, j)
@@ -178,7 +209,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.errMsg = msg.err.Error()
 			}
 		} else {
-			m.doc = msg.res.Answer.Text
+			// Late events keep arriving through waitEvent, in order, and
+			// are appended under the answer.
+			m.answer = msg.res.Answer.Text
+			m.doc = m.resultDoc()
 			meta := []string{msg.res.Plan.Recipe.Name}
 			if d := msg.res.Answer.Driver + msg.res.Answer.Model; d != "" {
 				meta = append(meta, d)
@@ -191,6 +225,23 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.render()
 			m.vp.GotoTop()
 		}
+	case eventMsg:
+		if msg.ch != m.evCh {
+			return m, nil
+		}
+		m.progress = append(m.progress, library.EventLine(msg.e))
+		if m.busy {
+			m.doc = "# " + m.recipe + " · " + m.runLabel() + "\n\n" + strings.Join(m.progress, "\n")
+		} else {
+			m.doc = m.resultDoc()
+		}
+		if m.view == viewChat {
+			m.render()
+			if m.busy {
+				m.vp.GotoBottom()
+			}
+		}
+		return m, waitEvent(msg.ch)
 	case spinner.TickMsg:
 		if m.busy {
 			var c tea.Cmd
@@ -361,8 +412,8 @@ func (m *model) command(line string) tea.Cmd {
 	case "chat", "library", "lib", "settings":
 		v, _ := viewByName(f[0])
 		return m.setView(v)
-	case "history", "wiki", "pages":
-		id := map[string]string{"history": "history", "wiki": "wiki", "pages": "wiki"}[f[0]]
+	case "history", "wiki", "pages", "runs", "man", "tldr":
+		id := map[string]string{"history": "history", "wiki": "wiki", "pages": "wiki", "runs": "runs", "man": "man", "tldr": "tldr"}[f[0]]
 		for i, s := range m.lib.sources {
 			if s.ID() == id && (m.lib.src != i || m.lib.all == nil) {
 				m.lib.src, m.lib.all = i, nil
@@ -394,6 +445,24 @@ func (m *model) command(line string) tea.Cmd {
 	case "dry":
 		m.dry = !m.dry
 		m.status = fmt.Sprintf("dry run: %v", m.dry)
+	case "runner":
+		if arg != "" && arg != recipe.RunAsk && arg != recipe.RunAgent && !strings.HasPrefix(arg, recipe.RunChain) {
+			m.errMsg = i18n.T("runner: ask, agent or chain:NAME")
+			return nil
+		}
+		m.runner = arg
+		m.status = "runner: " + m.runLabel()
+	case "role", "context", "system":
+		*map[string]*string{"role": &m.steer.Role, "context": &m.steer.Context, "system": &m.steer.System}[f[0]] = arg
+		m.status = f[0] + ": " + orDefault(arg)
+	case "policy":
+		lvl, err := policy.Parse(arg)
+		if err != nil || arg == "" {
+			m.errMsg = i18n.T("policy: %s", strings.Join(policy.Names(), ", "))
+			return nil
+		}
+		m.e.Policy = lvl
+		m.status = i18n.T("policy %s for this session", lvl)
 	case "inspect", "i":
 		m.doc = m.targetDoc()
 		m.render()
@@ -443,6 +512,11 @@ func (m *model) paletteItems() []item {
 		item{":recipe", "set the recipe used by enter", ":recipe "},
 		item{":target", "inspect another path or program", ":target "},
 		item{":driver", "use another WrAPI driver (empty = default)", ":driver "},
+		item{":runner", "ask, agent or chain:NAME for enter", ":runner "},
+		item{":agent", "let an agent work on the target now", ":agent "},
+		item{":role", "WrAPI role prompt for agents and chains", ":role "},
+		item{":policy", "read, write, exec or full for this session", ":policy "},
+		item{":runs", "WrAPI agent and chain runs", ":runs"},
 		item{":dry", "toggle dry run (show the request)", ":dry"},
 		item{":inspect", "show the target", ":inspect"},
 		item{":skills", "list skills", ":skills"},
@@ -511,13 +585,20 @@ func (m *model) View() string {
 	if m.tgt != nil {
 		tname = m.tgt.Name + " · " + m.tgt.Summary()
 	}
-	right := fmt.Sprintf(" %s · %s · %s · %s ", m.recipe, m.e.Provider.Name(), orDefault(m.driver), m.e.Policy)
+	right := fmt.Sprintf(" %s · %s · %s · ", m.recipe, m.e.Provider.Name(), orDefault(m.driver))
+	if r := m.runLabel(); r != recipe.RunAsk && r != m.recipe {
+		right = " " + r + " ·" + right
+	}
 	if m.dry {
 		right = " dry ·" + right
 	}
+	pol := m.st.Muted.Render(m.e.Policy.String() + " ")
+	if m.e.Policy >= policy.Write {
+		pol = m.st.Danger.Render(m.e.Policy.String() + " ")
+	}
 	mid := m.st.Second.Render(trunc(tname, max(0, m.w-lipgloss.Width(left)-lipgloss.Width(right)-1)))
-	gap := max(0, m.w-lipgloss.Width(left)-lipgloss.Width(mid)-lipgloss.Width(right))
-	top := left + mid + strings.Repeat(" ", gap) + m.st.Muted.Render(right)
+	gap := max(0, m.w-lipgloss.Width(left)-lipgloss.Width(mid)-lipgloss.Width(right)-lipgloss.Width(pol))
+	top := left + mid + strings.Repeat(" ", gap) + m.st.Muted.Render(right) + pol
 
 	body := m.vp.View()
 	if m.view == viewLibrary {
@@ -532,6 +613,11 @@ func (m *model) View() string {
 
 	// Status line.
 	status := m.st.Muted.Render(m.status)
+	if m.view == viewLibrary && m.over == none {
+		if h := m.libHints(); h != "" {
+			status = m.st.Accent.Render(h) + "  " + status
+		}
+	}
 	if m.busy {
 		status = m.spin.View() + " " + m.st.Accent.Render("asking") + " " + m.st.Muted.Render(m.status) + m.st.Muted.Render(" · esc cancels")
 	}
@@ -589,7 +675,11 @@ Commands
   :target PATH     inspect another path or program
   :driver ID       WrAPI driver (empty = default)
   :dry             toggle dry run
-  :view NAME       chat, library, settings (:history, :wiki too)
+  :runner R        ask, agent or chain:NAME (empty = the recipe's own)
+  :role :context :system TEXT   WrAPI prompts for agents and chains
+  :policy LEVEL    read, write, exec, full for this session
+  :agent TASK      an agent works on the target (events stream here)
+  :view NAME       chat, library, settings (:history :runs :wiki :man :tldr)
   :inspect :skills :recipes :help :q`
 
 func orDefault(s string) string {
@@ -615,4 +705,23 @@ func trunc(s string, n int) string {
 		return s
 	}
 	return string(r[:n-1]) + "…"
+}
+
+// runLabel is the runner enter uses: the override or the recipe's own.
+func (m *model) runLabel() string {
+	if m.runner != "" {
+		return m.runner
+	}
+	if r, ok := recipe.Get(m.recipe); ok && r.Runner != "" {
+		return r.Runner
+	}
+	return recipe.RunAsk
+}
+
+// resultDoc is the answer, then the agent or chain steps that led to it.
+func (m *model) resultDoc() string {
+	if len(m.progress) == 0 {
+		return m.answer
+	}
+	return m.answer + "\n\n---\n\n### " + i18n.T("Steps") + "\n\n" + strings.Join(m.progress, "\n")
 }
