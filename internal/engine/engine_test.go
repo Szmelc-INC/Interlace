@@ -9,8 +9,10 @@ import (
 	"testing"
 
 	"github.com/Szmelc-INC/Interlace/internal/config"
+	"github.com/Szmelc-INC/Interlace/internal/history"
 	"github.com/Szmelc-INC/Interlace/internal/policy"
 	"github.com/Szmelc-INC/Interlace/internal/provider"
+	"github.com/Szmelc-INC/Interlace/internal/recipe"
 	"github.com/Szmelc-INC/Interlace/internal/skill"
 	"github.com/Szmelc-INC/Interlace/internal/target"
 	"github.com/Szmelc-INC/Interlace/internal/wiki"
@@ -231,5 +233,30 @@ func TestPromptLimit(t *testing.T) {
 	l.rejects = 5
 	if _, err := e.Execute(context.Background(), pl); err == nil {
 		t.Fatal("a second 413 must surface, not loop")
+	}
+}
+
+func TestHistoryRecorded(t *testing.T) {
+	d := project(t)
+	e := newEngine(t, d, "read")
+	if e.History == nil {
+		t.Fatal("history is on by default")
+	}
+	if _, err := e.Run(context.Background(), Job{Recipe: "ask", Input: d, Question: "codename?"}); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = e.Run(context.Background(), Job{Recipe: "edit", Input: d, Question: "x"}) // denied: not recorded
+	rs, err := e.History.List(history.Filter{})
+	if err != nil || len(rs) != 1 {
+		t.Fatalf("want 1 record, got %d (%v)", len(rs), err)
+	}
+	r := rs[0]
+	if r.Recipe != "ask" || r.Group != "read" || r.Question != "codename?" || r.Provider != "dry" || !r.OK() || r.Answer == "" || r.Chars == 0 {
+		t.Fatalf("record: %+v", r)
+	}
+	for name, want := range map[string]recipe.Group{"ask": recipe.Read, "tldr": recipe.Write, "wiki": recipe.Write, "edit": recipe.Write} {
+		if r, _ := recipe.Get(name); r.Group != want {
+			t.Errorf("recipe %s group %q, want %q", name, r.Group, want)
+		}
 	}
 }

@@ -45,6 +45,13 @@ type Config struct {
 	// SkillDirs are extra user skill directories.
 	SkillDirs []string `json:"skill_dirs,omitempty"`
 	Theme     Theme    `json:"theme"`
+	// Locale is the UI language (en, pl, …); "" follows INTERLACE_LANG,
+	// LC_ALL, LC_MESSAGES and LANG.
+	Locale string `json:"locale,omitempty"`
+	// History records every job in DataDir()/history.jsonl.
+	History bool `json:"history"`
+	// WrAPIBin is the wrapi program used for chains, agents and prompts.
+	WrAPIBin string `json:"wrapi_bin,omitempty"`
 
 	// Sources lists the files that were read, for `interlace config`.
 	Sources []string `json:"-"`
@@ -63,7 +70,7 @@ func DefaultTheme() Theme {
 func Default() Config {
 	return Config{
 		Provider: "wrapi", Policy: "read", MaxChars: compose.DefaultMaxChars,
-		TimeoutSec: 180, Theme: DefaultTheme(),
+		TimeoutSec: 180, Theme: DefaultTheme(), History: true, WrAPIBin: "wrapi",
 	}
 }
 
@@ -125,26 +132,65 @@ func (c *Config) merge(path string) error {
 	return nil
 }
 
-func (c *Config) env() {
-	str := map[string]*string{
-		"INTERLACE_PROVIDER": &c.Provider, "INTERLACE_URL": &c.URL, "INTERLACE_TOKEN": &c.Token,
-		"INTERLACE_DRIVER": &c.Driver, "INTERLACE_MODEL": &c.Model, "INTERLACE_POLICY": &c.Policy,
-	}
-	for k, p := range str {
-		if v, ok := os.LookupEnv(k); ok && v != "" {
-			*p = v
+// EnvVar is one environment variable Interlace reads. EnvVars is the single
+// list behind config loading, `interlace env` and the docs.
+type EnvVar struct {
+	Name string `json:"name"`
+	Key  string `json:"key,omitempty"` // config key it overrides
+	Desc string `json:"desc"`
+	set  func(c *Config, v string)
+}
+
+func str(dst func(*Config) *string) func(*Config, string) {
+	return func(c *Config, v string) { *dst(c) = v }
+}
+
+func posInt(dst func(*Config) *int) func(*Config, string) {
+	return func(c *Config, v string) {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			*dst(c) = n
 		}
 	}
-	if v, err := strconv.Atoi(os.Getenv("INTERLACE_MAX_CHARS")); err == nil && v > 0 {
-		c.MaxChars = v
-	}
-	if v, err := strconv.Atoi(os.Getenv("INTERLACE_TIMEOUT")); err == nil && v > 0 {
-		c.TimeoutSec = v
-	}
-	if v := os.Getenv("INTERLACE_SKILLS"); v != "" {
+}
+
+// EnvVars lists the variables in the order they are documented.
+var EnvVars = []EnvVar{
+	{"INTERLACE_PROVIDER", "provider", "AI provider (wrapi, openai, dry)", str(func(c *Config) *string { return &c.Provider })},
+	{"INTERLACE_URL", "url", "provider base URL", str(func(c *Config) *string { return &c.URL })},
+	{"INTERLACE_TOKEN", "token", "provider API token", str(func(c *Config) *string { return &c.Token })},
+	{"INTERLACE_DRIVER", "driver", "WrAPI driver (site) or pool", str(func(c *Config) *string { return &c.Driver })},
+	{"INTERLACE_MODEL", "model", "model for OpenAI-compatible providers", str(func(c *Config) *string { return &c.Model })},
+	{"INTERLACE_POLICY", "policy", "permission level: read, write, exec, full", str(func(c *Config) *string { return &c.Policy })},
+	{"INTERLACE_MAX_CHARS", "max_chars", "context budget in characters", posInt(func(c *Config) *int { return &c.MaxChars })},
+	{"INTERLACE_TIMEOUT", "timeout_sec", "provider timeout in seconds", posInt(func(c *Config) *int { return &c.TimeoutSec })},
+	{"INTERLACE_SKILLS", "skill_dirs", "extra skill directories (" + string(filepath.ListSeparator) + "-separated)", func(c *Config, v string) {
 		c.SkillDirs = append(c.SkillDirs, filepath.SplitList(v)...)
+	}},
+	{"INTERLACE_LANG", "locale", "UI language (en, pl, …); else LC_ALL, LC_MESSAGES, LANG", str(func(c *Config) *string { return &c.Locale })},
+	{"INTERLACE_HISTORY", "history", "record jobs in the history (1/0, true/false)", func(c *Config, v string) {
+		if b, err := strconv.ParseBool(v); err == nil {
+			c.History = b
+		}
+	}},
+	{"INTERLACE_WRAPI_BIN", "wrapi_bin", "wrapi program for chains, agents and prompts", str(func(c *Config) *string { return &c.WrAPIBin })},
+	{"NO_COLOR", "", "disable colors when set", nil},
+	{"XDG_CONFIG_HOME", "", "config root (default ~/.config)", nil},
+	{"XDG_DATA_HOME", "", "data root: wiki, history (default ~/.local/share)", nil},
+}
+
+func (c *Config) env() {
+	for _, e := range EnvVars {
+		if e.set == nil {
+			continue
+		}
+		if v, ok := os.LookupEnv(e.Name); ok && v != "" {
+			e.set(c, v)
+		}
 	}
 }
+
+// HistoryFile is where jobs are recorded.
+func HistoryFile() string { return filepath.Join(DataDir(), "history.jsonl") }
 
 // SkillDirs returns skill directories by layer.
 func (c Config) SkillLayers(cwd string) map[string][]string {

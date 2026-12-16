@@ -16,6 +16,7 @@ import (
 
 	"github.com/Szmelc-INC/Interlace/internal/config"
 	"github.com/Szmelc-INC/Interlace/internal/engine"
+	"github.com/Szmelc-INC/Interlace/internal/i18n"
 	"github.com/Szmelc-INC/Interlace/internal/policy"
 	"github.com/Szmelc-INC/Interlace/internal/provider"
 	"github.com/Szmelc-INC/Interlace/internal/recipe"
@@ -40,6 +41,7 @@ type app struct {
 // Execute runs the CLI and returns the process exit code.
 func Execute(version string) int {
 	a := &app{version: version}
+	a.initLocale()
 	root := a.root()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -92,20 +94,44 @@ Run without arguments in a terminal to open the TUI.`,
 	_ = root.RegisterFlagCompletionFunc("policy", fixed(policy.Names()...))
 	_ = root.RegisterFlagCompletionFunc("driver", a.completeDrivers)
 
-	root.AddGroup(&cobra.Group{ID: "recipes", Title: "Recipes (TARGET is a path or a program; default .):"},
-		&cobra.Group{ID: "info", Title: "Inspect and configure:"})
+	root.AddGroup(
+		&cobra.Group{ID: string(recipe.Read), Title: i18n.T("Read (input-reading: reads and processes):")},
+		&cobra.Group{ID: string(recipe.Write), Title: i18n.T("Write (output-writing: produces or stores):")},
+		&cobra.Group{ID: string(recipe.Exec), Title: i18n.T("Exec (managing-execution: runs and manages):")})
 	for _, r := range recipe.All() {
 		root.AddCommand(a.recipeCmd(r))
 	}
-	for _, c := range []*cobra.Command{a.inspectCmd(), a.composeCmd(), a.skillsCmd(), a.recipesCmd(),
-		a.pagesCmd(), a.driversCmd(), a.configCmd(), a.versionCmd(), a.tuiCmd()} {
-		c.GroupID = "info"
-		root.AddCommand(c)
+	for g, cs := range map[recipe.Group][]*cobra.Command{
+		recipe.Read: {a.inspectCmd(), a.composeCmd(), a.skillsCmd(), a.recipesCmd(), a.pagesCmd(), a.historyCmd()},
+		recipe.Exec: {a.driversCmd(), a.configCmd(), a.envCmd(), a.localesCmd(), a.versionCmd(), a.tuiCmd()},
+	} {
+		for _, c := range cs {
+			c.GroupID = string(g)
+			root.AddCommand(c)
+		}
 	}
-	root.SetCompletionCommandGroupID("info")
-	root.SetHelpCommandGroupID("info")
+	root.SetCompletionCommandGroupID(string(recipe.Exec))
+	root.SetHelpCommandGroupID(string(recipe.Exec))
 	a.styleHelp(root)
 	return root
+}
+
+// initLocale loads the UI language before commands are built, so help text
+// is translated. Flags are not parsed yet: the config file and the
+// environment decide. A broken user pack is reported, not fatal.
+func (a *app) initLocale() {
+	c, _, _ := a.load()
+	if err := i18n.Load(i18n.Detect(c.Locale), localeDir()); err != nil {
+		fmt.Fprintln(os.Stderr, "warning:", err)
+	}
+}
+
+func (a *app) completeRecipes(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
+	var out []string
+	for _, r := range recipe.All() {
+		out = append(out, r.Name+"\t"+r.Summary)
+	}
+	return out, cobra.ShellCompDirectiveNoFileComp
 }
 
 // load returns the effective config with flags applied.
