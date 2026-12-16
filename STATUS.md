@@ -1,14 +1,14 @@
-progress: 3/11
-last_touched: internal/provider/wrapicli.go, internal/provider/wrapicli_test.go, internal/provider/provider.go, internal/engine/runner.go, internal/engine/engine.go, internal/engine/engine_test.go, internal/recipe/builtin.go, internal/cli/exec.go, internal/cli/recipes.go, internal/cli/root.go, README.md, ROADMAP.md, STATUS.md
+progress: 4/11
+last_touched: internal/library/library.go, internal/library/library_test.go, internal/tui/tui.go, internal/tui/views.go, internal/tui/tui_test.go, README.md, ROADMAP.md, STATUS.md
 
 ## DONE
-- WrAPI exec adapter (chains, agents, prompts; JSONL events, SIGINT cancel), `agent`/`chain`/`prompts`, `--runner/--role/--context/--system/-i`; `edit` = agent under policy write.
-- Tests green (fake wrapi via TestMain); live agent, chain critique and edit verified.
+- TUI views Chat/Library/Settings (f2–f4, :view, :history, :wiki); `internal/library` Source registry over history, wiki, skills, recipes; filter, preview, ctrl+o to chat.
+- Headless TUI test + library test green; live tmux capture checked.
 
 ## NEXT
-[4/11] ROADMAP.md slice 4: TUI view registry (Chat, Library, History, Runs, Settings) + `internal/library` Source (List/Get) over wiki, history, skills, recipes; paths internal/tui/, internal/library/.
+[5/11] ROADMAP.md slice 5: TUI Runs view — run chain/agent from TUI with streamed events (Job.OnEvent → tea msgs), list `wrapi agent ps`/`chain ps`, stop/resume; paths internal/tui/runs.go, internal/provider/wrapicli.go.
 
 ## PINNED CONTEXT
-- Front ends call only `engine`; recipes/detectors/providers self-register.
+- Front ends call only `engine`; recipes/detectors/providers/library sources self-register.
 - WrAPI agent/chain/prompt run via the `wrapi` program (WRAPI_ADDR env); `done` event = result.
 - New bubbles subpackages need `go mod vendor`; strings go through `i18n.T`.
