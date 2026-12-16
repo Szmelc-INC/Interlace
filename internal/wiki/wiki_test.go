@@ -30,6 +30,9 @@ func TestSlug(t *testing.T) {
 	if s := Slug(target.Target{Name: "My Project.v2", Kind: target.KindFile, Path: "/x"}); !strings.HasPrefix(s, "my-project-v2-") {
 		t.Fatalf("file slug: %q", s)
 	}
+	if g, gpp := Slug(target.Target{Name: "g", Kind: target.KindBinary}), Slug(target.Target{Name: "g++", Kind: target.KindBinary}); g == gpp {
+		t.Fatalf("g and g++ collide: %q", g)
+	}
 	if s := Slug(target.Target{Name: "!!!", Kind: target.KindBinary}); s != "target" {
 		t.Fatalf("empty slug fallback: %q", s)
 	}

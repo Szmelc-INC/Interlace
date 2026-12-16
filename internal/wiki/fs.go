@@ -47,7 +47,7 @@ func Slug(t target.Target) string {
 			dash = true
 		}
 	}
-	s := strings.Trim(b.String(), "-")
+	s := strings.TrimLeft(b.String(), "-") // keep trailing: g++ must not become g
 	if s == "" {
 		s = "target"
 	}
