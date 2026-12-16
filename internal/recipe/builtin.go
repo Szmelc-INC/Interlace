@@ -63,9 +63,18 @@ func init() {
 			Output: Answer, Ready: true,
 		},
 		{
-			Name: "edit", Summary: "Change the target's files (not implemented yet)", Question: "required",
-			Instructions: "Propose exact edits as unified diffs.",
-			Task:         "Make this change to {{name}}: {{question}}", Needs: policy.Write, Output: Apply,
+			Name: "edit", Summary: "Change the target's files with an agent (policy write: edits only; exec: may also run commands)", Question: "required",
+			Runner:       RunAgent,
+			Instructions: "Make the requested change in this directory. Read the relevant files first, change only what the task needs, keep the existing style, and end with a list of the files you changed and how to verify the change.",
+			Task:         "Make this change to {{name}}: {{question}}", Focus: []string{"architecture", "rules"},
+			Needs: policy.Write, Output: Apply, Ready: true,
+		},
+		{
+			Name: "agent", Group: Exec, Runner: RunAgent, Question: "required",
+			Summary:      "Let an agent work on the target directory (the policy decides what it may change or run)",
+			Instructions: "Work on the task in this directory until it is done. Inspect before changing anything, keep changes minimal, and end with a short report: what you did, what you verified, what remains.",
+			Task:         "{{question}}", Focus: []string{"architecture", "rules", "usage"},
+			Output: Answer, Ready: true,
 		},
 		{
 			Name: "wiki", Summary: "Write a knowledge entry and store it in the local wiki", Question: "optional",

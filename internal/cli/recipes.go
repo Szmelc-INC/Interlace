@@ -12,6 +12,7 @@ import (
 
 	"github.com/Szmelc-INC/Interlace/internal/engine"
 	"github.com/Szmelc-INC/Interlace/internal/i18n"
+	"github.com/Szmelc-INC/Interlace/internal/provider"
 	"github.com/Szmelc-INC/Interlace/internal/recipe"
 	"github.com/Szmelc-INC/Interlace/internal/wiki"
 )
@@ -24,6 +25,10 @@ type runFlags struct {
 	session  string
 	raw      bool
 	save     bool
+	runner   string
+	steer    provider.Steering
+	inputs   []string
+	quiet    bool
 }
 
 func (a *app) addRunFlags(c *cobra.Command, f *runFlags) {
@@ -34,7 +39,17 @@ func (a *app) addRunFlags(c *cobra.Command, f *runFlags) {
 	c.Flags().StringVar(&f.session, "session", "", "continue a provider conversation (WrAPI session id)")
 	c.Flags().BoolVar(&f.raw, "raw", false, "print the answer without Markdown rendering")
 	c.Flags().BoolVar(&f.save, "save", false, "also store the answer in the local wiki (see: interlace pages)")
+	c.Flags().StringVarP(&f.runner, "runner", "r", "", "how to carry it out: ask (one message), agent (works on the directory) or chain:NAME (a WrAPI chain)")
+	c.Flags().StringVar(&f.steer.Role, "role", "", "WrAPI role prompt for agents and chains: names (coder,reviewer) or text")
+	c.Flags().StringVar(&f.steer.Context, "context", "", "WrAPI context prompt for agents and chains: names or text")
+	c.Flags().StringVar(&f.steer.System, "system", "", "WrAPI system prompt for agents and chains: names, text, auto or none")
+	c.Flags().StringArrayVarP(&f.inputs, "input", "i", nil, "chain input NAME=VALUE (repeatable; VALUE @FILE reads a file)")
+	c.Flags().BoolVarP(&f.quiet, "quiet", "q", false, "do not print agent and chain progress")
 	_ = c.RegisterFlagCompletionFunc("skill", a.completeSkills)
+	_ = c.RegisterFlagCompletionFunc("runner", a.completeRunners)
+	_ = c.RegisterFlagCompletionFunc("role", a.completePrompts("role/"))
+	_ = c.RegisterFlagCompletionFunc("context", a.completePrompts("context/"))
+	_ = c.RegisterFlagCompletionFunc("system", a.completePrompts("system/"))
 }
 
 func (a *app) recipeCmd(r recipe.Recipe) *cobra.Command {
@@ -83,7 +98,13 @@ QUESTION/NOTES are joined into one text; "-" reads it from stdin.`,
 }
 
 func jobFrom(name string, args []string, f runFlags) (engine.Job, error) {
-	j := engine.Job{Recipe: name, Input: ".", Skills: f.skills, NoSkills: f.noSkills, Session: f.session, Save: f.save}
+	j := engine.Job{Recipe: name, Input: ".", Skills: f.skills, NoSkills: f.noSkills, Session: f.session, Save: f.save,
+		Runner: f.runner, Steering: f.steer}
+	in, err := parseInputs(f.inputs)
+	if err != nil {
+		return j, err
+	}
+	j.Inputs = in
 	if len(args) > 0 {
 		j.Input = args[0]
 	}
@@ -116,9 +137,19 @@ func (a *app) run(cmd *cobra.Command, j engine.Job, f runFlags) error {
 	}
 	errSt := a.styles(os.Stderr)
 	tty := term.IsTerminal(os.Stderr.Fd())
+	if pl.Note != "" {
+		fmt.Fprintln(os.Stderr, errSt.Danger.Render("note:"), pl.Note)
+	}
 	if tty && !a.json {
-		fmt.Fprintf(os.Stderr, "%s %s %s\n", errSt.Muted.Render("asking"), errSt.Accent.Render(e.Provider.Name()),
+		verb := "asking"
+		if pl.Runner != recipe.RunAsk {
+			verb = "running " + pl.Runner + " on"
+		}
+		fmt.Fprintf(os.Stderr, "%s %s %s\n", errSt.Muted.Render(verb), errSt.Accent.Render(e.Provider.Name()),
 			errSt.Muted.Render(fmt.Sprintf("· %s · %d chars · skills: %s", pl.Target.Summary(), pl.Prompt.Chars, orNone(pl.Prompt.Skills))))
+	}
+	if !f.quiet && pl.Runner != recipe.RunAsk {
+		pl.Job.OnEvent = printEvent(errSt)
 	}
 	start := time.Now()
 	res, runErr := e.Execute(ctx, pl)

@@ -36,6 +36,14 @@ type Job struct {
 	Session  string   `json:"session,omitempty"`
 	Driver   string   `json:"driver,omitempty"` // overrides the configured driver
 	Save     bool     `json:"save,omitempty"`   // also store the answer in the wiki
+	// Runner overrides the recipe's runner: ask, agent or chain:NAME.
+	Runner string `json:"runner,omitempty"`
+	// Steering picks WrAPI system/role/context prompts for agents and chains.
+	Steering provider.Steering `json:"steering,omitempty"`
+	// Inputs are named chain inputs.
+	Inputs map[string]string `json:"inputs,omitempty"`
+	// OnEvent receives agent and chain progress.
+	OnEvent provider.OnEvent `json:"-"`
 }
 
 // Plan is everything decided before the provider is called.
@@ -45,6 +53,10 @@ type Plan struct {
 	Target  target.Target  `json:"target"`
 	Matches []skill.Match  `json:"matches,omitempty"`
 	Prompt  compose.Prompt `json:"prompt"`
+	// Runner is the effective runner (ask when the provider cannot run the
+	// one asked for; Note says why).
+	Runner string `json:"runner"`
+	Note   string `json:"note,omitempty"`
 }
 
 // Result is a finished job.
@@ -77,7 +89,7 @@ func New(c config.Config, cwd string) (*Engine, error) {
 	}
 	p, err := provider.New(c.Provider, provider.Settings{
 		URL: c.URL, Token: c.Token, Driver: c.Driver, Model: c.Model,
-		Timeout: time.Duration(c.TimeoutSec) * time.Second,
+		Timeout: time.Duration(c.TimeoutSec) * time.Second, Bin: c.WrAPIBin,
 	})
 	if err != nil {
 		return nil, err
@@ -122,6 +134,9 @@ func (e *Engine) Plan(ctx context.Context, j Job) (Plan, error) {
 		}
 	}
 	pl := Plan{Job: j, Recipe: r, Target: t, Matches: ms}
+	if pl.Runner, pl.Note, err = e.runner(r, j); err != nil {
+		return Plan{}, err
+	}
 	pl.Prompt = pl.compose(e.Config.MaxChars)
 	if lim, ok := e.Provider.(provider.Limiter); ok {
 		if max := lim.MaxPrompt(ctx, j.Driver); max > 0 {
@@ -173,9 +188,18 @@ func (e *Engine) execute(ctx context.Context, pl Plan) (Result, error) {
 	if !pl.Recipe.Ready {
 		return Result{Plan: pl}, fmt.Errorf("recipe %q: %w", pl.Recipe.Name, ErrNotReady)
 	}
-	a, err := e.ask(ctx, pl)
+	var a provider.Answer
+	var err error
+	switch {
+	case pl.Runner == recipe.RunAgent:
+		a, err = e.runAgent(ctx, pl)
+	case strings.HasPrefix(pl.Runner, recipe.RunChain):
+		a, err = e.runChain(ctx, pl)
+	default:
+		a, err = e.ask(ctx, pl)
+	}
 	var tl *provider.TooLongError
-	if errors.As(err, &tl) {
+	if errors.As(err, &tl) && pl.Runner == recipe.RunAsk {
 		// The backend counts things we cannot see; shrink by what it says
 		// was too much (or by a quarter) and try once more.
 		excess := tl.Have - tl.Max
@@ -237,7 +261,7 @@ func (e *Engine) record(ctx context.Context, res Result, err error, d time.Durat
 	}
 	pl := res.Plan
 	r := history.Record{
-		Recipe: pl.Recipe.Name, Group: string(pl.Recipe.Group), Runner: pl.Recipe.Runner,
+		Recipe: pl.Recipe.Name, Group: string(pl.Recipe.Group), Runner: pl.Runner,
 		Input: pl.Job.Input, Target: pl.Target.Name, Kind: string(pl.Target.Kind),
 		Question: pl.Job.Question, Provider: e.Provider.Name(), Driver: first(res.Answer.Driver, res.Answer.Model, pl.Job.Driver),
 		Session: res.Answer.Session, Chars: pl.Prompt.Chars, Elapsed: d, Answer: res.Answer.Text,

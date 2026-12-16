@@ -38,11 +38,13 @@ type Source struct {
 
 // Answer is what a provider returns.
 type Answer struct {
-	Text    string        `json:"text"`
-	Sources []Source      `json:"sources,omitempty"`
-	Driver  string        `json:"driver,omitempty"`
-	Model   string        `json:"model,omitempty"`
-	Session string        `json:"session,omitempty"`
+	Text    string   `json:"text"`
+	Sources []Source `json:"sources,omitempty"`
+	Driver  string   `json:"driver,omitempty"`
+	Model   string   `json:"model,omitempty"`
+	Session string   `json:"session,omitempty"`
+	// Run is the id of a WrAPI chain or agent run (see wrapi chain/agent log).
+	Run     string        `json:"run,omitempty"`
 	Partial bool          `json:"partial,omitempty"`
 	Elapsed time.Duration `json:"elapsed_ns,omitempty"`
 }
@@ -68,6 +70,8 @@ type Settings struct {
 	Driver  string
 	Model   string
 	Timeout time.Duration
+	// Bin is the wrapi program for chains, agents and prompts ("" = wrapi).
+	Bin string
 }
 
 // Factory builds a provider from settings.
