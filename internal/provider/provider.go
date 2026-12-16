@@ -109,3 +109,18 @@ func validate(r Request) error {
 	}
 	return nil
 }
+
+// Limiter is implemented by providers that know how long one message may be
+// for a driver. MaxPrompt returns 0 when the limit is unknown.
+type Limiter interface {
+	MaxPrompt(ctx context.Context, driver string) int
+}
+
+// TooLongError reports a request the backend rejected as too long. Have and
+// Max are in characters; either is 0 when the backend did not say.
+type TooLongError struct {
+	Have, Max int
+	Msg       string
+}
+
+func (e *TooLongError) Error() string { return e.Msg }

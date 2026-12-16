@@ -10,6 +10,7 @@ import (
 
 	"github.com/Szmelc-INC/Interlace/internal/config"
 	"github.com/Szmelc-INC/Interlace/internal/policy"
+	"github.com/Szmelc-INC/Interlace/internal/provider"
 	"github.com/Szmelc-INC/Interlace/internal/skill"
 	"github.com/Szmelc-INC/Interlace/internal/target"
 	"github.com/Szmelc-INC/Interlace/internal/wiki"
@@ -181,5 +182,54 @@ func TestSkillParse(t *testing.T) {
 	}
 	if s, err := skill.Parse([]byte("# Title line\nbody"), "plain", "src"); err != nil || s.Name != "plain" || s.Description != "Title line" {
 		t.Fatalf("plain markdown: %v %+v", err, s)
+	}
+}
+
+// limited is a provider with a prompt limit that rejects the first ask.
+type limited struct {
+	max, rejects int
+	contexts     []int
+}
+
+func (l *limited) Name() string { return "limited" }
+func (l *limited) Drivers(context.Context) ([]provider.Driver, error) {
+	return nil, nil
+}
+func (l *limited) MaxPrompt(context.Context, string) int { return l.max }
+func (l *limited) Ask(_ context.Context, r provider.Request) (provider.Answer, error) {
+	l.contexts = append(l.contexts, len(r.Context))
+	if l.rejects > 0 {
+		l.rejects--
+		have := len(r.Role) + len(r.Context) + 2000
+		return provider.Answer{}, &provider.TooLongError{Have: have, Max: have - 1000, Msg: "too long"}
+	}
+	return provider.Answer{Text: "ok"}, nil
+}
+
+func TestPromptLimit(t *testing.T) {
+	d := project(t)
+	if err := os.WriteFile(filepath.Join(d, "README.md"), []byte(strings.Repeat("lorem ipsum ", 3000)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e := newEngine(t, d, "read")
+	l := &limited{max: 6000, rejects: 1}
+	e.Provider = l
+	pl, err := e.Plan(context.Background(), Job{Recipe: "explain", Input: d})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total := len(pl.Prompt.Role) + len(pl.Prompt.Context) + len(pl.Prompt.Task); total > 6000-limitReserve {
+		t.Fatalf("plan ignores the driver limit: %d chars", total)
+	}
+	res, err := e.Execute(context.Background(), pl)
+	if err != nil || res.Answer.Text != "ok" {
+		t.Fatalf("retry after 413 failed: %v", err)
+	}
+	if len(l.contexts) != 2 || l.contexts[1] >= l.contexts[0]-1000 {
+		t.Fatalf("second ask should be shorter by the excess: %v", l.contexts)
+	}
+	l.rejects = 5
+	if _, err := e.Execute(context.Background(), pl); err == nil {
+		t.Fatal("a second 413 must surface, not loop")
 	}
 }
