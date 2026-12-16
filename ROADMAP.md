@@ -21,9 +21,9 @@ Command groups (frozen in slice 1):
 | 5 ✓ | TUI runs: `:agent`/`:runner`/`:role`/`:context`/`:system`/`:policy` in Chat with streamed events; Library sources WrAPI runs (log, ctrl+x stop, ctrl+r resume, live refresh) and WrAPI history | 2, 4 | internal/provider/runs.go, internal/library/runs.go, internal/tui | race-tested fake provider; live runs + agent |
 | 6 ✓ | Library sources: system `man`, tldr cache, WrAPI chains, prompts (runs and WrAPI history came with 5) | 2, 4 | internal/library/ | each source lists + previews |
 | 6b | Leftovers: drivers source, background start (`wrapi agent/chain start`) from the TUI with `log -f` follow and history recording on done, `--fn` flag, `digest` runner for targets over `max_chars` | 5 | internal/library, internal/provider, internal/engine | fake + live |
-| 7 | i18n catalogs: `pl` pack, all CLI/TUI strings through `T`, `interlace locales`, `answer_language` in the role | 1 | internal/i18n/locales/, internal/compose | `INTERLACE_LANG=pl interlace --help` is Polish |
+| 7 ✓ | i18n catalogs: `pl` pack, all CLI/TUI strings through `T`, `interlace locales`, `answer_language` in the role | 1 | internal/i18n/locales/, internal/compose | `INTERLACE_LANG=pl interlace --help` is Polish |
 | 8 | Configurability: keymap, layout, theme presets, `config get/set/edit/init`, TUI Settings editing | 4 | internal/config, internal/tui | rebinding a key works |
-| 9 | UX polish: multiline input, input history (↑), fuzzy filter, toasts, OSC52 copy, save/export, help from keymap, empty states, onboarding | 4, 8 | internal/tui | manual run |
+| 9 | UX polish: translate flag usages (cobra), multiline input, input history (↑), fuzzy filter, toasts, OSC52 copy, save/export, help from keymap, empty states, onboarding | 4, 8 | internal/tui | manual run |
 | 10 | MCP stdio front end + `skills export` to harness dirs | 2 | internal/mcp, internal/cli | MCP initialize/tools/list round trip |
 | 11 | Docs/packaging: README, man page, completions, PKGBUILD/flake bump | all | README.md, PKGBUILD, flake.nix | build + `makepkg --verifysource` |
 

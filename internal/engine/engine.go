@@ -18,6 +18,7 @@ import (
 	"github.com/Szmelc-INC/Interlace/internal/compose"
 	"github.com/Szmelc-INC/Interlace/internal/config"
 	"github.com/Szmelc-INC/Interlace/internal/history"
+	"github.com/Szmelc-INC/Interlace/internal/i18n"
 	"github.com/Szmelc-INC/Interlace/internal/policy"
 	"github.com/Szmelc-INC/Interlace/internal/provider"
 	"github.com/Szmelc-INC/Interlace/internal/recipe"
@@ -57,6 +58,8 @@ type Plan struct {
 	// one asked for; Note says why).
 	Runner string `json:"runner"`
 	Note   string `json:"note,omitempty"`
+
+	language string // answer language for compose
 }
 
 // Result is a finished job.
@@ -133,7 +136,7 @@ func (e *Engine) Plan(ctx context.Context, j Job) (Plan, error) {
 			ms = all[:len(j.Skills)]
 		}
 	}
-	pl := Plan{Job: j, Recipe: r, Target: t, Matches: ms}
+	pl := Plan{Job: j, Recipe: r, Target: t, Matches: ms, language: i18n.AnswerLanguage(e.Config.AnswerLanguage)}
 	if pl.Runner, pl.Note, err = e.runner(r, j); err != nil {
 		return Plan{}, err
 	}
@@ -158,7 +161,7 @@ const minContext = 600
 
 func (pl Plan) compose(maxChars int) compose.Prompt {
 	return compose.Build(compose.Input{Recipe: pl.Recipe, Target: pl.Target, Skills: pl.Matches,
-		Question: pl.Job.Question, MaxChars: max(maxChars, minContext)})
+		Question: pl.Job.Question, MaxChars: max(maxChars, minContext), Language: pl.language})
 }
 
 // ErrNotReady is returned for recipes whose engine side is a stub.

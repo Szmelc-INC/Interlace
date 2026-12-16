@@ -111,7 +111,13 @@ New recipes, detectors and providers register themselves; the CLI generates a co
   "locale": "pl", "history": true, "wrapi_bin": "wrapi" }
 ```
 
-`interlace env` lists every environment variable with its config key and current value. The UI language comes from `locale`, else `INTERLACE_LANG`, `LC_ALL`, `LC_MESSAGES`, `LANG`; `interlace locales` lists the packs.
+`interlace env` lists every environment variable with its config key and current value.
+
+### Languages
+
+The UI language comes from `locale`, else `INTERLACE_LANG`, `LC_ALL`, `LC_MESSAGES`, `LANG` (`pl_PL.UTF-8` → `pl`). Built in: English and Polish (`INTERLACE_LANG=pl interlace --help`). A locale pack is a flat JSON object `{"English text": "translation"}`; drop `<lang>.json` into `interlace locales path` to add a language or override strings (`interlace locales` lists them). Translations must keep the `%s`/`%d`/`%q` verbs of the English text; the test suite checks the built-in packs.
+
+`answer_language` (or `INTERLACE_ANSWER_LANG`) makes the AI answer in a language: a name or code (`Polish`, `pl`), or `auto` for the UI language; code, commands and paths stay unchanged.
 
 Global flags: `--provider/-P`, `--url`, `--driver/-d`, `--model/-m`, `--policy/-p`, `--max-chars`, `--timeout`, `--json`, `--no-color` (also `NO_COLOR`). Completions: `interlace completion bash|zsh|fish`.
 

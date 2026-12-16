@@ -147,3 +147,34 @@ func count(data []byte) int {
 	_ = json.Unmarshal(data, &m)
 	return len(m)
 }
+
+var names = map[string]string{
+	"en": "English", "pl": "Polish", "de": "German", "fr": "French", "es": "Spanish", "it": "Italian",
+	"pt": "Portuguese", "nl": "Dutch", "cs": "Czech", "sk": "Slovak", "uk": "Ukrainian", "ru": "Russian",
+	"ja": "Japanese", "zh": "Chinese", "ko": "Korean", "tr": "Turkish", "sv": "Swedish", "fi": "Finnish",
+}
+
+// Name returns the English name of a language code ("pl" → "Polish"), or
+// the input when it is not a known code.
+func Name(code string) string {
+	if n, ok := names[Normalize(code)]; ok && len(strings.TrimSpace(code)) <= 5 {
+		return n
+	}
+	return strings.TrimSpace(code)
+}
+
+// AnswerLanguage resolves the answer_language setting: "" stays "", "auto"
+// follows the UI language (English needs no rule), codes become names.
+func AnswerLanguage(setting string) string {
+	switch s := strings.TrimSpace(setting); {
+	case s == "":
+		return ""
+	case strings.EqualFold(s, "auto"):
+		if Lang() == "en" {
+			return ""
+		}
+		return Name(Lang())
+	default:
+		return Name(s)
+	}
+}

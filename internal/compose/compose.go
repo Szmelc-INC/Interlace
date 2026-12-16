@@ -40,6 +40,9 @@ type Input struct {
 	Skills   []skill.Match
 	Question string
 	MaxChars int
+	// Language, when set, is the language answers are written in
+	// ("Polish", "pl", …).
+	Language string
 }
 
 // Build composes the prompt within MaxChars of context.
@@ -49,7 +52,7 @@ func Build(in Input) Prompt {
 		max = DefaultMaxChars
 	}
 	p := Prompt{
-		Role: Base + "\n\n## Task type: " + in.Recipe.Name + "\n" + in.Recipe.Instructions,
+		Role: Base + language(in.Language) + "\n\n## Task type: " + in.Recipe.Name + "\n" + in.Recipe.Instructions,
 		Task: in.Recipe.TaskText(in.Target.Name, string(in.Target.Kind), in.Target.Input, in.Question),
 	}
 	var b strings.Builder
@@ -150,4 +153,13 @@ func cut(s string, n int) (string, bool) {
 		n--
 	}
 	return s[:n], true
+}
+
+// language adds the answer-language rule to the role. Code, commands, file
+// names and quoted output stay as they are.
+func language(l string) string {
+	if l = strings.TrimSpace(l); l == "" {
+		return ""
+	}
+	return "\n- Write the answer in " + l + "; keep code, commands, flags, paths and quoted output unchanged."
 }

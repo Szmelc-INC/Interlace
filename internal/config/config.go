@@ -52,6 +52,9 @@ type Config struct {
 	History bool `json:"history"`
 	// WrAPIBin is the wrapi program used for chains, agents and prompts.
 	WrAPIBin string `json:"wrapi_bin,omitempty"`
+	// AnswerLanguage is the language AI answers are written in: a name or
+	// code ("Polish", "pl"), "auto" for the UI language, "" for no rule.
+	AnswerLanguage string `json:"answer_language,omitempty"`
 
 	// Sources lists the files that were read, for `interlace config`.
 	Sources []string `json:"-"`
@@ -163,7 +166,7 @@ var EnvVars = []EnvVar{
 	{"INTERLACE_POLICY", "policy", "permission level: read, write, exec, full", str(func(c *Config) *string { return &c.Policy })},
 	{"INTERLACE_MAX_CHARS", "max_chars", "context budget in characters", posInt(func(c *Config) *int { return &c.MaxChars })},
 	{"INTERLACE_TIMEOUT", "timeout_sec", "provider timeout in seconds", posInt(func(c *Config) *int { return &c.TimeoutSec })},
-	{"INTERLACE_SKILLS", "skill_dirs", "extra skill directories (" + string(filepath.ListSeparator) + "-separated)", func(c *Config, v string) {
+	{"INTERLACE_SKILLS", "skill_dirs", "extra skill directories (a path list, like PATH)", func(c *Config, v string) {
 		c.SkillDirs = append(c.SkillDirs, filepath.SplitList(v)...)
 	}},
 	{"INTERLACE_LANG", "locale", "UI language (en, pl, …); else LC_ALL, LC_MESSAGES, LANG", str(func(c *Config) *string { return &c.Locale })},
@@ -172,6 +175,7 @@ var EnvVars = []EnvVar{
 			c.History = b
 		}
 	}},
+	{"INTERLACE_ANSWER_LANG", "answer_language", "language of AI answers (Polish, pl, auto = UI language)", str(func(c *Config) *string { return &c.AnswerLanguage })},
 	{"INTERLACE_WRAPI_BIN", "wrapi_bin", "wrapi program for chains, agents and prompts", str(func(c *Config) *string { return &c.WrAPIBin })},
 	{"NO_COLOR", "", "disable colors when set", nil},
 	{"XDG_CONFIG_HOME", "", "config root (default ~/.config)", nil},
