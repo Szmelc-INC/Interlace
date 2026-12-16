@@ -158,7 +158,7 @@
   "resume in the background": "wznów w tle",
   "resumed %s in the background": "wznowiono %s w tle",
   "run a recipe now (:explain, :tldr, :skill …)": "uruchom przepis teraz (:explain, :tldr, :skill …)",
-  "run the recipe (input = question) · open in Library · pick in the palette": "uruchom przepis (wpis = pytanie) · otwórz w Bibliotece · wybierz w palecie",
+  "run the recipe · open (Library) · pick (palette)": "uruchom przepis · otwórz (Biblioteka) · wybierz (paleta)",
   "runner: ask, agent or chain:NAME": "wykonawca: ask, agent lub chain:NAME",
   "saved %s": "zapisano %s",
   "scroll the answer down a page": "przewiń odpowiedź o stronę w dół",

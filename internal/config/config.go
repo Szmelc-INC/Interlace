@@ -189,6 +189,9 @@ func (c *Config) mergeData(data []byte) error {
 // normalize replaces sizes a file left unusable with the defaults.
 func (c *Config) normalize() {
 	c.fillTheme()
+	if c.Keys == nil { // "keys": null
+		c.Keys = DefaultKeys()
+	}
 	d := DefaultLayout()
 	if c.Layout.LibrarySide < 0 {
 		c.Layout.LibrarySide = d.LibrarySide

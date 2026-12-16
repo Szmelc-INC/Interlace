@@ -150,3 +150,13 @@ func TestInit(t *testing.T) {
 		}
 	}
 }
+
+func TestNullKeys(t *testing.T) {
+	_, cwd := isolated(t)
+	proj := filepath.Join(ProjectDir(cwd), "config.json")
+	os.MkdirAll(filepath.Dir(proj), 0o700)
+	os.WriteFile(proj, []byte(`{"keys": null}`), 0o600)
+	if c, _ := Load("", cwd); len(c.Keys["palette"]) == 0 {
+		t.Fatal(`"keys": null wiped the keymap`)
+	}
+}

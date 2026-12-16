@@ -30,7 +30,7 @@ var Actions = []Action{
 	{"view.chat", []string{"f2", "alt+1"}, "Chat: ask about the target"},
 	{"view.library", []string{"f3", "alt+2"}, "Library: history, wiki pages, skills, recipes"},
 	{"view.settings", []string{"f4", "alt+3"}, "Settings: configuration, keys, environment, language"},
-	{"submit", []string{"enter"}, "run the recipe (input = question) · open in Library · pick in the palette"},
+	{"submit", []string{"enter"}, "run the recipe · open (Library) · pick (palette)"},
 	{"palette", []string{"ctrl+p", "tab"}, "command palette"},
 	{"help", []string{"f1", "?"}, "this help"},
 	{"cancel", []string{"esc"}, "close overlay / back / cancel the request"},

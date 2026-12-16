@@ -247,6 +247,13 @@ func TestRebindKey(t *testing.T) {
 	}
 	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 
+	// Scroll keys still edit the input line in Chat.
+	m.in.SetValue("abc")
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlU})
+	if m.in.Value() != "" {
+		t.Fatalf("ctrl+u did not reach the input: %q", m.in.Value())
+	}
+
 	m.in.SetValue(":set keys.help x")
 	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if m.errMsg != "" || m.e.Config.Keys["help"][0] != "x" {

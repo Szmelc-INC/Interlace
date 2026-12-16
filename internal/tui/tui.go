@@ -375,6 +375,7 @@ func (m *model) key(k tea.KeyMsg) (tea.Cmd, bool) {
 		}
 		return m.runJob(v), true
 	}
+	// Scrolling keys still reach the input line (ctrl+k, ctrl+u edit it).
 	if m.over == none && m.view != viewLibrary {
 		switch {
 		case m.is("up", k):
@@ -385,10 +386,7 @@ func (m *model) key(k tea.KeyMsg) (tea.Cmd, bool) {
 			m.vp.ViewUp()
 		case m.is("scroll.down", k):
 			m.vp.ViewDown()
-		default:
-			return nil, false
 		}
-		return nil, true
 	}
 	return nil, false
 }
