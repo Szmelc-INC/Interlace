@@ -1,11 +1,12 @@
 // Package tui is the terminal UI front end. Like the CLI it only talks to
 // engine.Engine.
 //
-// Keys: enter runs the current recipe with the input as question; ":" starts
-// a command (:recipe NAME, :target PATH, :driver ID, :dry, :inspect,
-// :skills, :recipes, :help, :q); ctrl+p or tab opens the palette; f1 or "?"
-// (on an empty input) toggles help; pgup/pgdn scroll; esc closes overlays;
-// ctrl+c quits.
+// Views: Chat (ask about the target), Library (browse history, wiki pages,
+// skills, recipes and every other library.Source), Settings. f2–f4 or
+// alt+1–3 switch views. In Chat, enter runs the current recipe with the
+// input as question; in Library, typing filters and enter opens. ":" starts
+// a command everywhere (see helpText); ctrl+p or tab opens the palette; f1
+// or "?" (on an empty input) toggles help; esc closes; ctrl+c quits.
 package tui
 
 import (
@@ -22,6 +23,8 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/Szmelc-INC/Interlace/internal/engine"
+	"github.com/Szmelc-INC/Interlace/internal/i18n"
+	"github.com/Szmelc-INC/Interlace/internal/library"
 	"github.com/Szmelc-INC/Interlace/internal/provider"
 	"github.com/Szmelc-INC/Interlace/internal/recipe"
 	"github.com/Szmelc-INC/Interlace/internal/target"
@@ -72,6 +75,9 @@ type model struct {
 	over   overlay
 	items  []item
 	cursor int
+
+	view view
+	lib  libState
 }
 
 type inspectMsg struct {
@@ -97,6 +103,10 @@ func newModel(ctx context.Context, e *engine.Engine, input string) *model {
 	sp.Style = st.Accent
 	m := &model{ctx: ctx, e: e, st: st, input: input, recipe: "ask", driver: e.Config.Driver,
 		in: in, spin: sp, vp: viewport.New(80, 20)}
+	m.lib.sources = library.Sources(e)
+	m.lib.pv = viewport.New(40, 20)
+	in.Placeholder = i18n.T(in.Placeholder)
+	m.in = in
 	m.doc = "# Interlace\n\nInspecting `" + input + "`…"
 	return m
 }
@@ -138,12 +148,20 @@ func (m *model) runJob(question string) tea.Cmd {
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmds []tea.Cmd
+	if c, ok := m.libUpdate(msg); ok {
+		return m, c
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 		m.in.Width = max(10, m.w-6)
 		m.vp.Width, m.vp.Height = m.w, max(3, m.h-4)
-		m.render()
+		m.resizeLib()
+		if m.view == viewSettings {
+			m.vp.SetContent(m.st.Markdown(m.settingsDoc(), m.w))
+		} else {
+			m.render()
+		}
 	case inspectMsg:
 		if msg.err != nil {
 			m.errMsg = msg.err.Error()
@@ -190,16 +208,26 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.over == palette {
 		m.filter()
 	}
+	if m.view == viewLibrary && m.over == none {
+		if _, ok := msg.(tea.KeyMsg); ok {
+			m.refilter(false)
+			cmds = append(cmds, m.loadDoc())
+		}
+	}
+	pane := &m.vp
+	if m.view == viewLibrary {
+		pane = &m.lib.pv
+	}
 	if k, ok := msg.(tea.KeyMsg); ok {
 		switch k.String() {
 		case "pgup", "pgdown", "ctrl+u", "ctrl+d", "up", "down":
 			if m.over == none {
-				m.vp, c = m.vp.Update(msg)
+				*pane, c = pane.Update(msg)
 				cmds = append(cmds, c)
 			}
 		}
 	} else if _, ok := msg.(tea.MouseMsg); ok {
-		m.vp, c = m.vp.Update(msg)
+		*pane, c = pane.Update(msg)
 		cmds = append(cmds, c)
 	}
 	return m, tea.Batch(cmds...)
@@ -222,6 +250,9 @@ func (m *model) key(k tea.KeyMsg) (tea.Cmd, bool) {
 			m.in.SetValue("")
 			return nil, true
 		}
+		if m.view == viewLibrary && m.libEsc() {
+			return nil, true
+		}
 		if m.busy && m.cancel != nil {
 			m.cancel()
 			m.busy, m.status = false, "cancelled"
@@ -239,6 +270,18 @@ func (m *model) key(k tea.KeyMsg) (tea.Cmd, bool) {
 	case "ctrl+p", "tab":
 		m.toggle(palette)
 		return nil, true
+	}
+	for i, v := range views {
+		for _, key := range v.keys {
+			if k.String() == key {
+				return m.setView(view(i)), true
+			}
+		}
+	}
+	if m.over == none && m.view == viewLibrary {
+		if c, done := m.libKey(k); done {
+			return c, true
+		}
 	}
 	if m.over == palette {
 		switch k.String() {
@@ -270,7 +313,7 @@ func (m *model) key(k tea.KeyMsg) (tea.Cmd, bool) {
 		if strings.HasPrefix(v, ":") {
 			return m.command(v), true
 		}
-		if m.busy {
+		if m.busy || m.view != viewChat {
 			return nil, true
 		}
 		r, _ := recipe.Get(m.recipe)
@@ -308,6 +351,25 @@ func (m *model) command(line string) tea.Cmd {
 		return tea.Quit
 	case "help", "h":
 		m.toggle(help)
+	case "view", "v":
+		v, ok := viewByName(arg)
+		if !ok {
+			m.errMsg = i18n.T("unknown view %q (chat, library, settings)", arg)
+			return nil
+		}
+		return m.setView(v)
+	case "chat", "library", "lib", "settings":
+		v, _ := viewByName(f[0])
+		return m.setView(v)
+	case "history", "wiki", "pages":
+		id := map[string]string{"history": "history", "wiki": "wiki", "pages": "wiki"}[f[0]]
+		for i, s := range m.lib.sources {
+			if s.ID() == id && (m.lib.src != i || m.lib.all == nil) {
+				m.lib.src, m.lib.all = i, nil
+			}
+		}
+		m.lib.full = false
+		return m.setView(viewLibrary)
 	case "recipe", "r":
 		if _, err := recipe.MustGet(arg); err != nil {
 			m.errMsg = err.Error()
@@ -315,6 +377,9 @@ func (m *model) command(line string) tea.Cmd {
 		}
 		m.recipe = arg
 		m.status = "recipe: " + arg
+		if m.view != viewChat {
+			m.setView(viewChat)
+		}
 	case "target", "t", "cd":
 		if arg == "" {
 			arg = "."
@@ -351,6 +416,9 @@ func (m *model) command(line string) tea.Cmd {
 	default:
 		if _, ok := recipe.Get(f[0]); ok { // ":explain" = run a recipe now
 			m.recipe = f[0]
+			if m.view != viewChat {
+				m.setView(viewChat)
+			}
 			return m.runJob(arg)
 		}
 		m.errMsg = "unknown command :" + f[0] + " (f1 for help)"
@@ -367,6 +435,11 @@ func (m *model) paletteItems() []item {
 		items = append(items, item{":" + r.Name, r.Summary, ":" + r.Name})
 	}
 	return append(items,
+		item{":library", "browse history, wiki pages, skills, recipes (f3)", ":library"},
+		item{":history", "past questions and answers", ":history"},
+		item{":wiki", "stored wiki pages", ":wiki"},
+		item{":chat", "back to the chat (f2)", ":chat"},
+		item{":settings", "configuration, environment, language (f4)", ":settings"},
 		item{":recipe", "set the recipe used by enter", ":recipe "},
 		item{":target", "inspect another path or program", ":target "},
 		item{":driver", "use another WrAPI driver (empty = default)", ":driver "},
@@ -433,7 +506,7 @@ func (m *model) View() string {
 		return ""
 	}
 	// Top bar.
-	left := m.st.Title.Render("INTERLACE") + " "
+	left := m.tabs() + " "
 	tname := m.input
 	if m.tgt != nil {
 		tname = m.tgt.Name + " · " + m.tgt.Summary()
@@ -447,6 +520,9 @@ func (m *model) View() string {
 	top := left + mid + strings.Repeat(" ", gap) + m.st.Muted.Render(right)
 
 	body := m.vp.View()
+	if m.view == viewLibrary {
+		body = m.libView(m.vp.Height)
+	}
 	switch m.over {
 	case help:
 		body = m.overlayBox(helpText, m.vp.Height)
@@ -489,7 +565,17 @@ func (m *model) paletteView() string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-const helpText = `Keys
+const helpText = `Views
+  f2 alt+1     Chat: ask about the target
+  f3 alt+2     Library: history, wiki pages, skills, recipes
+  f4 alt+3     Settings: configuration, environment, language
+
+Library
+  type         filter the list
+  ↑↓ home end  select · ←→ (empty filter) or ctrl+←→ switch source
+  enter        open full screen · esc back · ctrl+o use in chat
+
+Keys
   enter        run the current recipe (input = question)
   tab, ctrl+p  command palette
   f1, ?        this help
@@ -503,6 +589,7 @@ Commands
   :target PATH     inspect another path or program
   :driver ID       WrAPI driver (empty = default)
   :dry             toggle dry run
+  :view NAME       chat, library, settings (:history, :wiki too)
   :inspect :skills :recipes :help :q`
 
 func orDefault(s string) string {

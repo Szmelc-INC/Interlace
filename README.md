@@ -58,6 +58,8 @@ wrapi start                                   # WrAPI on 127.0.0.1:8787
 ./interlace                                   # TUI
 ```
 
+The TUI has three views: **Chat** (f2) asks about the target, **Library** (f3) browses history, wiki pages, skills and recipes (type to filter, ←→ switch source, enter opens, ctrl+o takes an item back to the chat to ask again), **Settings** (f4) shows the configuration, environment and language. `:` commands and the palette (tab) work everywhere; f1 lists the keys.
+
 ## Command groups
 
 `interlace --help` sorts every command into one of three groups:
