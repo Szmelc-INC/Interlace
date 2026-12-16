@@ -71,22 +71,7 @@ func (w *WrAPI) RunChain(ctx context.Context, s ChainSpec, on OnEvent) (Answer, 
 	if s.Input != "" {
 		args = append(args, "-")
 	}
-	return w.stream(ctx, args, s.Input, on, func(line []byte) (Event, error) {
-		var e struct {
-			Time    time.Time `json:"time"`
-			Type    string    `json:"type"`
-			Run     string    `json:"run"`
-			Chain   string    `json:"chain"`
-			Step    string    `json:"step"`
-			Round   int       `json:"round"`
-			OK      bool      `json:"ok"`
-			Text    string    `json:"text"`
-			Session string    `json:"session"`
-		}
-		err := json.Unmarshal(line, &e)
-		return Event{Time: e.Time, Type: e.Type, Run: e.Run, Chain: e.Chain, Step: e.Step, Round: e.Round,
-			OK: e.OK, Text: e.Text, Session: e.Session}, err
-	})
+	return w.stream(ctx, args, s.Input, on, decodeChainEvent)
 }
 
 // RunAgent implements Agenter.
@@ -114,30 +99,7 @@ func (w *WrAPI) RunAgent(ctx context.Context, s AgentSpec, on OnEvent) (Answer, 
 	args = appendSteering(args, s.Steering)
 	// "run" keeps a task that begins with a verb (start, log, …) a task.
 	args = append(args, "run", s.Task)
-	return w.stream(ctx, args, "", on, func(line []byte) (Event, error) {
-		var e struct {
-			Time   time.Time `json:"time"`
-			Type   string    `json:"type"`
-			Run    string    `json:"run"`
-			Step   int       `json:"step"`
-			Action *struct {
-				Tool string `json:"tool"`
-				Arg  string `json:"arg"`
-			} `json:"action"`
-			OK      bool   `json:"ok"`
-			Text    string `json:"text"`
-			Session string `json:"session"`
-		}
-		err := json.Unmarshal(line, &e)
-		ev := Event{Time: e.Time, Type: e.Type, Run: e.Run, OK: e.OK, Text: e.Text, Session: e.Session}
-		if e.Step > 0 {
-			ev.Step = strconv.Itoa(e.Step)
-		}
-		if e.Action != nil {
-			ev.Tool, ev.Arg = e.Action.Tool, e.Action.Arg
-		}
-		return ev, err
-	})
+	return w.stream(ctx, args, "", on, decodeAgentEvent)
 }
 
 // stream runs wrapi, passes each decoded event to on and returns the text

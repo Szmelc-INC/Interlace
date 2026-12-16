@@ -4,45 +4,58 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/Szmelc-INC/Interlace/internal/config"
 	"github.com/Szmelc-INC/Interlace/internal/engine"
+	"github.com/Szmelc-INC/Interlace/internal/provider"
 )
 
-// drain runs commands synchronously, feeding their messages back, the way
-// the program loop would (ticks and blinks are dropped).
+// drain runs commands concurrently, the way the program loop does, feeding
+// their messages back until nothing arrives for a moment (ticks and blinks
+// are dropped; a slow tick is simply abandoned).
 func drain(t *testing.T, m *model, c tea.Cmd) {
 	t.Helper()
-	for i := 0; c != nil && i < 20; i++ {
-		msg := c()
-		switch msg := msg.(type) {
-		case listMsg, docMsg, inspectMsg, resultMsg:
-			_, c = m.Update(msg)
-		case tea.BatchMsg:
-			var next []tea.Cmd
-			for _, b := range msg {
-				if b == nil {
-					continue
+	msgs := make(chan tea.Msg, 256)
+	run := func(c tea.Cmd) {
+		if c != nil {
+			go func() { msgs <- c() }()
+		}
+	}
+	run(c)
+	deadline := time.After(10 * time.Second)
+	for {
+		select {
+		case msg := <-msgs:
+			switch msg := msg.(type) {
+			case tea.BatchMsg:
+				for _, b := range msg {
+					run(b)
 				}
-				switch bm := b().(type) {
-				case listMsg, docMsg, inspectMsg, resultMsg:
-					_, nc := m.Update(bm)
-					next = append(next, nc)
-				}
+			case listMsg, docMsg, inspectMsg, resultMsg, eventMsg, actionMsg, refreshMsg:
+				_, nc := m.Update(msg)
+				run(nc)
 			}
-			c = tea.Batch(next...)
-		default:
+		case <-time.After(150 * time.Millisecond):
 			return
+		case <-deadline:
+			t.Fatal("drain: no quiet moment in 10s")
 		}
 	}
 }
 
-func TestLibraryView(t *testing.T) {
+func isolate(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("TLDR_CACHE_DIR", t.TempDir())
 	t.Setenv("NO_COLOR", "1")
+}
+
+func TestLibraryView(t *testing.T) {
+	isolate(t)
 	c := config.Default()
 	c.Provider = "dry"
 	dir := t.TempDir()
@@ -117,5 +130,89 @@ func TestLibraryView(t *testing.T) {
 	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	if m.lib.full {
 		t.Fatal("esc closes the preview")
+	}
+}
+
+// runsProv is a provider with agents and run management.
+type runsProv struct {
+	status  string
+	stopped string
+}
+
+func (p *runsProv) Name() string { return "fake" }
+func (p *runsProv) Ask(context.Context, provider.Request) (provider.Answer, error) {
+	return provider.Answer{Text: "asked"}, nil
+}
+func (p *runsProv) Drivers(context.Context) ([]provider.Driver, error) { return nil, nil }
+func (p *runsProv) RunAgent(_ context.Context, s provider.AgentSpec, on provider.OnEvent) (provider.Answer, error) {
+	on(provider.Event{Type: "action", Step: "1", Tool: "read", Arg: "go.mod", OK: true})
+	on(provider.Event{Type: "result", Step: "1", OK: true, Text: "module demo"})
+	return provider.Answer{Text: "AGENT FINISHED"}, nil
+}
+func (p *runsProv) Runs(context.Context) ([]provider.RunInfo, error) {
+	return []provider.RunInfo{{ID: "agent-7", Kind: "agent", Status: p.status, Title: "long task", Step: 3}}, nil
+}
+func (p *runsProv) RunLog(context.Context, string, string, int) ([]provider.Event, error) {
+	return []provider.Event{{Type: "action", Step: "1", Tool: "edit", Arg: "main.go", OK: true}}, nil
+}
+func (p *runsProv) StopRun(_ context.Context, kind, id string) error {
+	p.stopped, p.status = kind+"/"+id, "stopped"
+	return nil
+}
+func (p *runsProv) ResumeRun(context.Context, string, string) error { return nil }
+
+func TestRunsAndAgentChat(t *testing.T) {
+	isolate(t)
+	c := config.Default()
+	c.Provider = "dry"
+	dir := t.TempDir()
+	e, err := engine.New(c, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &runsProv{status: "running"}
+	e.Provider = p
+	ctx := context.Background()
+	m := newModel(ctx, e, dir)
+	drain(t, m, m.Init())
+	m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+
+	// :runs opens the runs source; the running item offers ctrl+x.
+	m.in.SetValue(":runs")
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	drain(t, m, cmd)
+	if m.lib.sources[m.lib.src].ID() != "runs" || len(m.lib.items) != 1 {
+		t.Fatalf("runs source: %s %+v", m.lib.sources[m.lib.src].ID(), m.lib.items)
+	}
+	if !strings.Contains(m.View(), "ctrl+x stop") || !strings.Contains(m.lib.doc.Markdown, "main.go") {
+		t.Fatalf("hints/log:\n%s", m.View())
+	}
+	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyCtrlX})
+	drain(t, m, cmd)
+	if p.stopped != "agent/agent-7" || m.lib.items[0].Tag != "stopped" {
+		t.Fatalf("stop: %q %+v", p.stopped, m.lib.items)
+	}
+
+	// The agent runs from the chat with its events streamed.
+	m.in.SetValue(":policy write")
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m.in.SetValue(":agent check the module")
+	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	drain(t, m, cmd)
+	if m.view != viewChat || m.busy || !strings.HasPrefix(m.doc, "AGENT FINISHED") || !strings.Contains(m.doc, "Steps") || len(m.progress) != 2 {
+		t.Fatalf("agent chat: view=%d busy=%v doc=%q progress=%v", m.view, m.busy, m.doc, m.progress)
+	}
+	if !strings.Contains(m.progress[0], "read") || !strings.Contains(m.View(), "write") {
+		t.Fatalf("progress/policy: %v", m.progress)
+	}
+	m.in.SetValue(":runner nope")
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.errMsg == "" {
+		t.Fatal("bad runner accepted")
+	}
+	m.in.SetValue(":runner chain:council")
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.runLabel() != "chain:council" || !strings.Contains(m.View(), "chain:council") {
+		t.Fatal(":runner")
 	}
 }
