@@ -1,7 +1,7 @@
 // Package wiki is the contract of the local knowledge base Interlace builds
 // from everything it is pointed at.
 //
-// On-disk layout (frozen; the implementation is not written yet):
+// On-disk layout (frozen; FS implements it):
 //
 //	$XDG_DATA_HOME/interlace/wiki/          (default ~/.local/share/interlace/wiki)
 //	├── index.json                          []Entry, rewritten atomically
@@ -18,6 +18,8 @@ package wiki
 import (
 	"errors"
 	"time"
+
+	"github.com/Szmelc-INC/Interlace/internal/target"
 )
 
 // Entry indexes one stored page.
@@ -30,6 +32,10 @@ type Entry struct {
 	File    string    `json:"file"` // relative to the wiki root
 	Driver  string    `json:"driver,omitempty"`
 	Updated time.Time `json:"updated"`
+
+	// TargetInfo, when set, is written to <slug>/target.json by Put; it is
+	// never part of the index.
+	TargetInfo *target.Target `json:"-"`
 }
 
 // Store reads and writes wiki pages.
@@ -39,5 +45,5 @@ type Store interface {
 	List() ([]Entry, error)
 }
 
-// ErrNotImplemented is returned until the store is written.
+// ErrNotImplemented was returned before FS existed; kept for compatibility.
 var ErrNotImplemented = errors.New("wiki store is not implemented yet")

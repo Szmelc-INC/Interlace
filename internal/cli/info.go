@@ -10,8 +10,10 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Szmelc-INC/Interlace/internal/config"
+	"github.com/Szmelc-INC/Interlace/internal/engine"
 	"github.com/Szmelc-INC/Interlace/internal/recipe"
 	"github.com/Szmelc-INC/Interlace/internal/skill"
+	"github.com/Szmelc-INC/Interlace/internal/wiki"
 )
 
 func (a *app) inspectCmd() *cobra.Command {
@@ -197,6 +199,101 @@ func (a *app) recipesCmd() *cobra.Command {
 			return nil
 		},
 	}
+}
+
+func (a *app) pagesCmd() *cobra.Command {
+	c := &cobra.Command{
+		Use:   "pages [SLUG [RECIPE]]",
+		Short: "List or print pages stored in the local wiki",
+		Long: `List or print pages stored in the local wiki.
+
+Without arguments every page is listed; SLUG lists one target's pages;
+SLUG RECIPE prints a page. Pages are written by the wiki recipe and by
+any recipe run with --save.`,
+		Example: `  interlace pages
+  interlace pages rsync tldr
+  interlace pages --json | jq length`,
+		Args:              cobra.MaximumNArgs(2),
+		ValidArgsFunction: completePages,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			w := wiki.Open(engine.WikiDir())
+			if len(args) == 2 {
+				return a.printPage(w, args[0], strings.TrimSuffix(args[1], ".md"))
+			}
+			all, err := w.List()
+			if err != nil {
+				return err
+			}
+			if len(args) == 1 {
+				var sel []wiki.Entry
+				for _, e := range all {
+					if e.Slug == args[0] {
+						sel = append(sel, e)
+					}
+				}
+				if len(sel) == 0 {
+					return fmt.Errorf("no wiki pages for %q (see: interlace pages)", args[0])
+				}
+				all = sel
+			}
+			if a.json {
+				return a.printJSON(all)
+			}
+			st := a.styles(os.Stdout)
+			if len(all) == 0 {
+				fmt.Println(st.Muted.Render("no wiki pages yet (try: interlace wiki . or any recipe with --save)"))
+				return nil
+			}
+			var rows [][]string
+			for _, e := range all {
+				rows = append(rows, []string{e.Slug, e.Recipe, e.Target, e.Updated.Local().Format("2006-01-02 15:04")})
+			}
+			st.Table(os.Stdout, []string{"SLUG", "RECIPE", "TARGET", "UPDATED"}, rows)
+			return nil
+		},
+	}
+	c.AddCommand(&cobra.Command{
+		Use:   "path",
+		Short: "Print the wiki root directory",
+		Args:  cobra.NoArgs,
+		Run:   func(*cobra.Command, []string) { fmt.Println(engine.WikiDir()) },
+	})
+	return c
+}
+
+func (a *app) printPage(w *wiki.FS, slug, rec string) error {
+	text, e, err := w.Get(slug, rec)
+	if err != nil {
+		return err
+	}
+	if a.json {
+		return a.printJSON(struct {
+			wiki.Entry
+			Content string `json:"content"`
+		}{e, text})
+	}
+	st := a.styles(os.Stdout)
+	fmt.Print(st.Markdown(text, ui_width()))
+	return nil
+}
+
+func completePages(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
+	all, err := wiki.Open(engine.WikiDir()).List()
+	if err != nil || len(args) > 1 {
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, e := range all {
+		switch {
+		case len(args) == 0 && !seen[e.Slug]:
+			seen[e.Slug] = true
+			out = append(out, e.Slug+"\t"+e.Target)
+		case len(args) == 1 && e.Slug == args[0]:
+			out = append(out, e.Recipe)
+		}
+	}
+	return out, cobra.ShellCompDirectiveNoFileComp
 }
 
 func (a *app) driversCmd() *cobra.Command {

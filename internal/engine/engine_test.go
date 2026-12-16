@@ -41,6 +41,7 @@ func project(t *testing.T) string {
 func newEngine(t *testing.T, cwd string, pol string) *Engine {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	c := config.Default()
 	c.Provider, c.Policy = "dry", pol
 	e, err := New(c, cwd)
@@ -103,14 +104,46 @@ func TestPolicyAndStubs(t *testing.T) {
 	if _, err := e.Run(context.Background(), Job{Recipe: "edit", Input: d, Question: "x"}); !errors.Is(err, ErrNotReady) {
 		t.Fatalf("edit stub: want ErrNotReady, got %v", err)
 	}
-	if _, err := e.Run(context.Background(), Job{Recipe: "wiki", Input: d}); !errors.Is(err, wiki.ErrNotImplemented) {
-		t.Fatalf("wiki stub: want ErrNotImplemented, got %v", err)
-	}
 	if _, err := e.Run(context.Background(), Job{Recipe: "ask", Input: d}); err == nil {
 		t.Fatal("ask without question should fail")
 	}
 	if _, err := e.Run(context.Background(), Job{Recipe: "nope", Input: d}); err == nil {
 		t.Fatal("unknown recipe should fail")
+	}
+}
+
+func TestWikiAndSave(t *testing.T) {
+	d := project(t)
+	e := newEngine(t, d, "read") // storing in Interlace's own data dir is not a write to the target
+	ctx := context.Background()
+	res, err := e.Run(ctx, Job{Recipe: "wiki", Input: d})
+	if err != nil {
+		t.Fatal(err)
+	}
+	slug := wiki.Slug(res.Plan.Target)
+	if res.Saved == nil || res.Saved.Slug != slug || res.Saved.File != slug+"/wiki.md" {
+		t.Fatalf("wiki recipe saved: %+v", res.Saved)
+	}
+	res, err = e.Run(ctx, Job{Recipe: "explain", Input: d, Save: true})
+	if err != nil || res.Saved == nil || res.Saved.Recipe != "explain" {
+		t.Fatalf("explain --save: %+v %v", res.Saved, err)
+	}
+	if res, err := e.Run(ctx, Job{Recipe: "tldr", Input: d}); err != nil || res.Saved != nil {
+		t.Fatalf("tldr without save must not store: %+v %v", res.Saved, err)
+	}
+	root := filepath.Join(os.Getenv("XDG_DATA_HOME"), "interlace", "wiki")
+	for _, f := range []string{"index.json", slug + "/wiki.md", slug + "/explain.md", slug + "/target.json"} {
+		if _, err := os.Stat(filepath.Join(root, f)); err != nil {
+			t.Errorf("missing %s: %v", f, err)
+		}
+	}
+	all, err := e.Wiki.List()
+	if err != nil || len(all) != 2 {
+		t.Fatalf("index: %+v %v", all, err)
+	}
+	text, _, err := e.Wiki.Get(slug, "explain")
+	if err != nil || !strings.Contains(text, "MARKER-123") {
+		t.Fatalf("stored page: %v %.80q", err, text)
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 
 	"github.com/Szmelc-INC/Interlace/internal/engine"
 	"github.com/Szmelc-INC/Interlace/internal/recipe"
+	"github.com/Szmelc-INC/Interlace/internal/wiki"
 )
 
 type runFlags struct {
@@ -21,6 +22,7 @@ type runFlags struct {
 	output   string
 	session  string
 	raw      bool
+	save     bool
 }
 
 func (a *app) addRunFlags(c *cobra.Command, f *runFlags) {
@@ -30,6 +32,7 @@ func (a *app) addRunFlags(c *cobra.Command, f *runFlags) {
 	c.Flags().StringVarP(&f.output, "output", "o", "", "write the answer to FILE")
 	c.Flags().StringVar(&f.session, "session", "", "continue a provider conversation (WrAPI session id)")
 	c.Flags().BoolVar(&f.raw, "raw", false, "print the answer without Markdown rendering")
+	c.Flags().BoolVar(&f.save, "save", false, "also store the answer in the local wiki (see: interlace pages)")
 	_ = c.RegisterFlagCompletionFunc("skill", a.completeSkills)
 }
 
@@ -79,7 +82,7 @@ QUESTION/NOTES are joined into one text; "-" reads it from stdin.`,
 }
 
 func jobFrom(name string, args []string, f runFlags) (engine.Job, error) {
-	j := engine.Job{Recipe: name, Input: ".", Skills: f.skills, NoSkills: f.noSkills, Session: f.session}
+	j := engine.Job{Recipe: name, Input: ".", Skills: f.skills, NoSkills: f.noSkills, Session: f.session, Save: f.save}
 	if len(args) > 0 {
 		j.Input = args[0]
 	}
@@ -117,12 +120,15 @@ func (a *app) run(cmd *cobra.Command, j engine.Job, f runFlags) error {
 			errSt.Muted.Render(fmt.Sprintf("· %s · %d chars · skills: %s", pl.Target.Summary(), pl.Prompt.Chars, orNone(pl.Prompt.Skills))))
 	}
 	start := time.Now()
-	res, err := e.Execute(ctx, pl)
-	if err != nil {
-		return err
+	res, runErr := e.Execute(ctx, pl)
+	if runErr != nil && res.Answer.Text == "" {
+		return runErr
 	}
 	if a.json {
-		return a.printJSON(res)
+		if err := a.printJSON(res); err != nil {
+			return err
+		}
+		return runErr
 	}
 	if f.output != "" {
 		if err := os.WriteFile(f.output, []byte(strings.TrimRight(res.Answer.Text, "\n")+"\n"), 0o644); err != nil {
@@ -153,7 +159,18 @@ func (a *app) run(cmd *cobra.Command, j engine.Job, f runFlags) error {
 		}
 		fmt.Fprintln(os.Stderr, errSt.Muted.Render("— "+strings.Join(meta, " · ")))
 	}
-	return nil
+	if res.Saved != nil {
+		fmt.Fprintln(os.Stderr, errSt.Muted.Render("saved "+wikiPath(e.Wiki, *res.Saved)))
+	}
+	return runErr
+}
+
+// wikiPath is the on-disk path of a stored page when the store is local.
+func wikiPath(s wiki.Store, en wiki.Entry) string {
+	if fs, ok := s.(*wiki.FS); ok {
+		return fs.Path(en.File)
+	}
+	return en.File
 }
 
 func (a *app) printPlan(pl engine.Plan) error {
