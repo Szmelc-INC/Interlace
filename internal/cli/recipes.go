@@ -43,9 +43,6 @@ func (a *app) recipeCmd(r recipe.Recipe) *cobra.Command {
 		use = r.Name + " [TARGET] [NOTES…]"
 	}
 	short := r.Summary
-	if !r.Ready {
-		short += " [stub]"
-	}
 	c := &cobra.Command{
 		Use:     use,
 		Short:   short,

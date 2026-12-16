@@ -32,6 +32,7 @@ type Job struct {
 	Skills   []string `json:"skills,omitempty"` // forced skills
 	NoSkills bool     `json:"no_skills,omitempty"`
 	Session  string   `json:"session,omitempty"`
+	Driver   string   `json:"driver,omitempty"` // overrides the configured driver
 }
 
 // Plan is everything decided before the provider is called.
@@ -134,7 +135,7 @@ func (e *Engine) Execute(ctx context.Context, pl Plan) (Result, error) {
 	}
 	a, err := e.Provider.Ask(ctx, provider.Request{
 		Role: pl.Prompt.Role, Context: pl.Prompt.Context, Prompt: pl.Prompt.Task,
-		Session: pl.Job.Session,
+		Session: pl.Job.Session, Driver: pl.Job.Driver,
 	})
 	if err != nil {
 		return Result{Plan: pl}, err
