@@ -194,6 +194,7 @@ func (a *app) runTUI(ctx context.Context, input string) error {
 	if err != nil {
 		return err
 	}
+	tui.ConfigFile = a.cfgPath
 	return tui.Run(ctx, e, input)
 }
 

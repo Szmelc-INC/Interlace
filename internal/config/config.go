@@ -17,19 +17,35 @@ import (
 	"github.com/Szmelc-INC/Interlace/internal/compose"
 )
 
-// Theme holds UI colors (see `interlace config`).
+// Theme holds UI colors (see `interlace config`). Preset names the palette
+// the colors start from (see Presets); colors set in the same or a later
+// file override it.
 type Theme struct {
-	Accent     string `json:"accent"`
-	AccentText string `json:"accent_text"`
-	Danger     string `json:"danger"`
-	DangerText string `json:"danger_text"`
-	Secondary  string `json:"secondary"`
-	Highlight  string `json:"highlight"`
-	Background string `json:"background"`
-	Surface    string `json:"surface"`
-	Raised     string `json:"raised"`
-	Line       string `json:"line"`
+	Preset     string `json:"preset,omitempty"`
+	Accent     string `json:"accent,omitempty"`
+	AccentText string `json:"accent_text,omitempty"`
+	Danger     string `json:"danger,omitempty"`
+	DangerText string `json:"danger_text,omitempty"`
+	Secondary  string `json:"secondary,omitempty"`
+	Highlight  string `json:"highlight,omitempty"`
+	Background string `json:"background,omitempty"`
+	Surface    string `json:"surface,omitempty"`
+	Raised     string `json:"raised,omitempty"`
+	Line       string `json:"line,omitempty"`
 }
+
+// Layout sizes the TUI panes.
+type Layout struct {
+	// LibrarySide is the width of the Library source column.
+	LibrarySide int `json:"library_side"`
+	// LibraryListPct is the list's share (percent) of the rest.
+	LibraryListPct int `json:"library_list_pct"`
+	// WideMin is the terminal width from which the Library shows columns.
+	WideMin int `json:"wide_min"`
+}
+
+// DefaultLayout returns the built-in pane sizes.
+func DefaultLayout() Layout { return Layout{LibrarySide: 16, LibraryListPct: 40, WideMin: 100} }
 
 // Config is the effective configuration.
 type Config struct {
@@ -55,6 +71,10 @@ type Config struct {
 	// AnswerLanguage is the language AI answers are written in: a name or
 	// code ("Polish", "pl"), "auto" for the UI language, "" for no rule.
 	AnswerLanguage string `json:"answer_language,omitempty"`
+	// Keys maps TUI actions (see Actions) to keys; a file sets only the
+	// actions it rebinds, the others keep their defaults.
+	Keys   map[string][]string `json:"keys"`
+	Layout Layout              `json:"layout"`
 
 	// Sources lists the files that were read, for `interlace config`.
 	Sources []string `json:"-"`
@@ -64,11 +84,8 @@ type Config struct {
 
 // DefaultTheme is the dark palette.
 func DefaultTheme() Theme {
-	return Theme{
-		Accent: "#105c5c", AccentText: "#1f8a8a", Danger: "#750f0f", DangerText: "#b83a3a",
-		Secondary: "#c0c0c0", Highlight: "#7fffd4", Background: "#0b0b0b", Surface: "#131313",
-		Raised: "#1b1b1b", Line: "#262626",
-	}
+	t, _ := Preset("dark")
+	return t
 }
 
 // Default returns built-in defaults.
@@ -76,6 +93,7 @@ func Default() Config {
 	return Config{
 		Provider: "wrapi", Policy: "read", MaxChars: compose.DefaultMaxChars,
 		TimeoutSec: 180, Theme: DefaultTheme(), History: true, WrAPIBin: "wrapi",
+		Keys: DefaultKeys(), Layout: DefaultLayout(),
 	}
 }
 
@@ -120,6 +138,7 @@ func Load(path, cwd string) (Config, error) {
 		return c, err
 	}
 	c.Ignored = c.restoreUserOnly(trusted)
+	c.normalize()
 	c.env()
 	if c.Token == "" && c.TokenEnv != "" {
 		c.Token = os.Getenv(c.TokenEnv)
@@ -135,12 +154,51 @@ func (c *Config) merge(path string) error {
 	if err != nil {
 		return err
 	}
-	// Decode over the current values so unset keys keep them.
-	if err := json.Unmarshal(data, c); err != nil {
+	if err := c.mergeData(data); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
 	c.Sources = append(c.Sources, path)
 	return nil
+}
+
+// mergeData decodes one file over the current values, so unset keys keep
+// them. A theme preset in the file replaces the palette first; colors in
+// the same file then apply on top.
+func (c *Config) mergeData(data []byte) error {
+	var peek struct {
+		Theme struct {
+			Preset *string `json:"preset"`
+		} `json:"theme"`
+	}
+	if err := json.Unmarshal(data, &peek); err != nil {
+		return err
+	}
+	if p := peek.Theme.Preset; p != nil {
+		t, ok := Preset(*p)
+		if !ok {
+			return fmt.Errorf("unknown theme preset %q (%s)", *p, strings.Join(PresetNames(), ", "))
+		}
+		c.Theme = t
+	}
+	if c.Keys == nil {
+		c.Keys = DefaultKeys()
+	}
+	return json.Unmarshal(data, c)
+}
+
+// normalize replaces sizes a file left unusable with the defaults.
+func (c *Config) normalize() {
+	c.fillTheme()
+	d := DefaultLayout()
+	if c.Layout.LibrarySide < 0 {
+		c.Layout.LibrarySide = d.LibrarySide
+	}
+	if p := c.Layout.LibraryListPct; p < 10 || p > 90 {
+		c.Layout.LibraryListPct = d.LibraryListPct
+	}
+	if c.Layout.WideMin <= 0 {
+		c.Layout.WideMin = d.WideMin
+	}
 }
 
 // EnvVar is one environment variable Interlace reads. EnvVars is the single

@@ -17,7 +17,8 @@ import (
 	"github.com/Szmelc-INC/Interlace/internal/library"
 )
 
-// view is a top-level screen. Each has a tab, a key and a :view name.
+// view is a top-level screen. Each has a tab, a :view name and the
+// keymap action "view.NAME".
 type view int
 
 const (
@@ -29,13 +30,12 @@ const (
 type viewInfo struct {
 	name  string // :view NAME
 	title string // English tab label, translated when drawn
-	keys  []string
 }
 
 var views = []viewInfo{
-	{"chat", "Chat", []string{"f2", "alt+1"}},
-	{"library", "Library", []string{"f3", "alt+2"}},
-	{"settings", "Settings", []string{"f4", "alt+3"}},
+	{"chat", "Chat"},
+	{"library", "Library"},
+	{"settings", "Settings"},
 }
 
 func viewByName(n string) (view, bool) {
@@ -86,21 +86,32 @@ type refreshMsg struct{ src int }
 func (m *model) setView(v view) tea.Cmd {
 	m.view, m.over, m.errMsg = v, none, ""
 	m.in.SetValue("")
+	m.placeholder()
 	switch v {
 	case viewLibrary:
-		m.in.Placeholder = i18n.T("type to filter · ↑↓ select · ←→ source · enter open · ctrl+o use in chat")
 		if m.lib.all == nil {
 			return m.loadList()
 		}
 	case viewSettings:
-		m.in.Placeholder = i18n.T(": for commands · f2 chat")
 		m.vp.SetContent(m.st.Markdown(m.settingsDoc(), m.w))
 		m.vp.GotoTop()
 	default:
-		m.in.Placeholder = i18n.T("ask anything about the target · : for commands · f1 help")
 		m.render()
 	}
 	return nil
+}
+
+// placeholder hints at the current view's keys, as bound.
+func (m *model) placeholder() {
+	switch m.view {
+	case viewLibrary:
+		m.in.Placeholder = i18n.T("type to filter · %s/%s select · %s/%s source · %s open · %s use in chat",
+			m.bound("up"), m.bound("down"), m.bound("source.prev"), m.bound("source.next"), m.bound("submit"), m.bound("use"))
+	case viewSettings:
+		m.in.Placeholder = i18n.T(":set KEY VALUE · :unset KEY · :edit · %s chat", m.bound("view.chat"))
+	default:
+		m.in.Placeholder = i18n.T("ask anything about the target · : for commands · %s help", m.bound("help"))
+	}
 }
 
 func (m *model) loadList() tea.Cmd {
@@ -209,7 +220,6 @@ func (m *model) refilter(force bool) {
 
 // libKey handles Library keys that must not reach the text input.
 func (m *model) libKey(k tea.KeyMsg) (tea.Cmd, bool) {
-	empty := m.in.Value() == ""
 	move := func(d int) (tea.Cmd, bool) {
 		if len(m.lib.items) == 0 {
 			return nil, true
@@ -217,26 +227,26 @@ func (m *model) libKey(k tea.KeyMsg) (tea.Cmd, bool) {
 		m.lib.cur = min(max(0, m.lib.cur+d), len(m.lib.items)-1)
 		return m.loadDoc(), true
 	}
-	switch k.String() {
-	case "up", "ctrl+k":
+	switch {
+	case m.is("up", k):
 		return move(-1)
-	case "down", "ctrl+j":
+	case m.is("down", k):
 		return move(1)
-	case "home":
+	case m.is("top", k):
 		return move(-len(m.lib.items))
-	case "end":
+	case m.is("bottom", k):
 		return move(len(m.lib.items))
-	case "ctrl+left", "left":
-		if k.String() == "left" && !empty {
-			return nil, false
-		}
+	case m.is("scroll.up", k):
+		m.lib.pv.ViewUp()
+		return nil, true
+	case m.is("scroll.down", k):
+		m.lib.pv.ViewDown()
+		return nil, true
+	case m.is("source.prev", k):
 		return m.switchSource(-1), true
-	case "ctrl+right", "right":
-		if k.String() == "right" && !empty {
-			return nil, false
-		}
+	case m.is("source.next", k):
 		return m.switchSource(1), true
-	case "enter":
+	case m.is("submit", k):
 		if strings.HasPrefix(m.in.Value(), ":") {
 			return nil, false
 		}
@@ -245,7 +255,7 @@ func (m *model) libKey(k tea.KeyMsg) (tea.Cmd, bool) {
 			m.resizeLib()
 		}
 		return nil, true
-	case "ctrl+o":
+	case m.is("use", k):
 		return m.useInChat(), true
 	}
 	if act, ok := m.lib.sources[m.lib.src].(library.Actor); ok && m.lib.cur < len(m.lib.items) {
@@ -337,17 +347,18 @@ func (m *model) libWidths() (side, list, prev int) {
 	if m.lib.full {
 		return 0, 0, m.w
 	}
-	if m.w < 100 {
+	l := m.e.Config.Layout
+	if m.w < l.WideMin {
 		return 0, m.w, 0
 	}
-	side = 16
-	list = max(30, (m.w-side)*2/5)
+	side = l.LibrarySide
+	list = max(30, (m.w-side)*l.LibraryListPct/100)
 	return side, list, m.w - side - list
 }
 
 func (m *model) resizeLib() {
 	_, _, pw := m.libWidths()
-	if m.lib.full && m.w < 100 {
+	if m.lib.full && m.w < m.e.Config.Layout.WideMin {
 		pw = m.w
 	}
 	m.lib.pv.Width, m.lib.pv.Height = max(10, pw-2), max(3, m.vp.Height)
@@ -437,8 +448,9 @@ func (m *model) listView(w, h int) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// settingsDoc shows the effective configuration, the environment variables
-// and the language packs (read-only for now).
+// settingsDoc shows the keymap, the effective configuration, the
+// environment variables and the language. :set, :unset and :edit change
+// the user file.
 func (m *model) settingsDoc() string {
 	var b strings.Builder
 	b.WriteString("# " + i18n.T("Settings") + "\n\n")
@@ -448,6 +460,12 @@ func (m *model) settingsDoc() string {
 		src = []string{i18n.T("defaults (no config file; create %s)", config.UserFile())}
 	}
 	fmt.Fprintf(&b, "_%s_ %s\n\n", i18n.T("from:"), strings.Join(src, ", "))
+	b.WriteString(i18n.T("Change with `:set KEY VALUE` (e.g. `:set theme.preset mono`, `:set keys.palette ctrl+space`), `:unset KEY` or `:edit`. Keys, theme and layout apply at once; the rest on the next start.") + "\n\n")
+	b.WriteString("## " + i18n.T("Keys") + "\n\n| action | keys | |\n|---|---|---|\n")
+	for _, a := range config.Actions {
+		fmt.Fprintf(&b, "| `keys.%s` | %s | %s |\n", a.Name, strings.ReplaceAll(orDash(strings.Join(c.Keys[a.Name], " ")), "|", "\\|"), i18n.T(a.Desc))
+	}
+	b.WriteString("\n## " + i18n.T("Configuration") + "\n\n")
 	data, _ := json.MarshalIndent(c, "", "  ")
 	b.WriteString("```json\n" + string(data) + "\n```\n\n")
 	b.WriteString("## " + i18n.T("Environment variables") + "\n\n| name | key | value |\n|---|---|---|\n")

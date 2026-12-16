@@ -13,8 +13,10 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/bubbles/spinner"
 	"github.com/charmbracelet/bubbles/textinput"
@@ -22,6 +24,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/Szmelc-INC/Interlace/internal/config"
 	"github.com/Szmelc-INC/Interlace/internal/engine"
 	"github.com/Szmelc-INC/Interlace/internal/i18n"
 	"github.com/Szmelc-INC/Interlace/internal/library"
@@ -31,6 +34,10 @@ import (
 	"github.com/Szmelc-INC/Interlace/internal/target"
 	"github.com/Szmelc-INC/Interlace/internal/ui"
 )
+
+// ConfigFile is the user config file :set, :unset and :edit change
+// ("" = config.UserFile()); the CLI sets it from --config.
+var ConfigFile string
 
 // Run opens the TUI on input.
 func Run(ctx context.Context, e *engine.Engine, input string) error {
@@ -117,7 +124,6 @@ type resultMsg struct {
 func newModel(ctx context.Context, e *engine.Engine, input string) *model {
 	st := ui.New(e.Config.Theme, ui.ColorEnabled(false, os.Stdout))
 	in := textinput.New()
-	in.Placeholder = "ask anything about the target · : for commands · f1 help"
 	in.Prompt = "› "
 	in.PromptStyle = st.Accent
 	in.Focus()
@@ -128,8 +134,8 @@ func newModel(ctx context.Context, e *engine.Engine, input string) *model {
 		in: in, spin: sp, vp: viewport.New(80, 20)}
 	m.lib.sources = library.Sources(e)
 	m.lib.pv = viewport.New(40, 20)
-	in.Placeholder = i18n.T(in.Placeholder)
 	m.in = in
+	m.placeholder()
 	m.doc = "# Interlace\n\n" + i18n.T("Inspecting `%s`…", input)
 	return m
 }
@@ -192,6 +198,15 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.vp.SetContent(m.st.Markdown(m.settingsDoc(), m.w))
 		} else {
 			m.render()
+		}
+	case editedMsg:
+		if msg.err != nil {
+			m.errMsg = msg.err.Error()
+		} else if err := config.Check(configFile()); err != nil {
+			m.errMsg = err.Error()
+		} else {
+			m.reloadUI()
+			m.status = i18n.T("saved %s", configFile())
 		}
 	case inspectMsg:
 		if msg.err != nil {
@@ -269,15 +284,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.view == viewLibrary {
 		pane = &m.lib.pv
 	}
-	if k, ok := msg.(tea.KeyMsg); ok {
-		switch k.String() {
-		case "pgup", "pgdown", "ctrl+u", "ctrl+d", "up", "down":
-			if m.over == none {
-				*pane, c = pane.Update(msg)
-				cmds = append(cmds, c)
-			}
-		}
-	} else if _, ok := msg.(tea.MouseMsg); ok {
+	if _, ok := msg.(tea.MouseMsg); ok {
 		*pane, c = pane.Update(msg)
 		cmds = append(cmds, c)
 	}
@@ -285,17 +292,18 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 // key handles keys that must not reach the text input. done=true stops
-// further processing.
+// further processing. Bindings come from the keymap (config "keys");
+// ctrl+c always quits too.
 func (m *model) key(k tea.KeyMsg) (tea.Cmd, bool) {
-	switch k.String() {
-	case "ctrl+c":
+	switch {
+	case k.String() == "ctrl+c" || m.is("quit", k):
 		if m.busy && m.cancel != nil {
 			m.cancel()
 			m.busy, m.status = false, "cancelled"
 			return nil, true
 		}
 		return tea.Quit, true
-	case "esc":
+	case m.is("cancel", k):
 		if m.over != none {
 			m.over = none
 			m.in.SetValue("")
@@ -310,23 +318,16 @@ func (m *model) key(k tea.KeyMsg) (tea.Cmd, bool) {
 		}
 		m.errMsg = ""
 		return nil, true
-	case "f1":
+	case m.is("help", k):
 		m.toggle(help)
 		return nil, true
-	case "?":
-		if m.in.Value() == "" {
-			m.toggle(help)
-			return nil, true
-		}
-	case "ctrl+p", "tab":
+	case m.is("palette", k):
 		m.toggle(palette)
 		return nil, true
 	}
 	for i, v := range views {
-		for _, key := range v.keys {
-			if k.String() == key {
-				return m.setView(view(i)), true
-			}
+		if m.is("view."+v.name, k) {
+			return m.setView(view(i)), true
 		}
 	}
 	if m.over == none && m.view == viewLibrary {
@@ -335,14 +336,14 @@ func (m *model) key(k tea.KeyMsg) (tea.Cmd, bool) {
 		}
 	}
 	if m.over == palette {
-		switch k.String() {
-		case "up", "ctrl+k":
+		switch {
+		case m.is("up", k):
 			m.cursor = max(0, m.cursor-1)
 			return nil, true
-		case "down", "ctrl+j":
+		case m.is("down", k):
 			m.cursor = min(len(m.items)-1, m.cursor+1)
 			return nil, true
-		case "enter":
+		case m.is("submit", k):
 			if len(m.items) == 0 {
 				return nil, true
 			}
@@ -358,7 +359,7 @@ func (m *model) key(k tea.KeyMsg) (tea.Cmd, bool) {
 		}
 		return nil, false
 	}
-	if k.String() == "enter" {
+	if m.is("submit", k) {
 		v := strings.TrimSpace(m.in.Value())
 		m.in.SetValue("")
 		if strings.HasPrefix(v, ":") {
@@ -374,7 +375,40 @@ func (m *model) key(k tea.KeyMsg) (tea.Cmd, bool) {
 		}
 		return m.runJob(v), true
 	}
+	if m.over == none && m.view != viewLibrary {
+		switch {
+		case m.is("up", k):
+			m.vp.LineUp(1)
+		case m.is("down", k):
+			m.vp.LineDown(1)
+		case m.is("scroll.up", k):
+			m.vp.ViewUp()
+		case m.is("scroll.down", k):
+			m.vp.ViewDown()
+		default:
+			return nil, false
+		}
+		return nil, true
+	}
 	return nil, false
+}
+
+// is reports whether k is bound to action. Keys that type or move the
+// cursor (one character, left, right) count only on an empty input line.
+func (m *model) is(action string, k tea.KeyMsg) bool {
+	s := k.String()
+	if !slices.Contains(m.e.Config.Keys[action], s) {
+		return false
+	}
+	return !(utf8.RuneCountInString(s) == 1 || s == "left" || s == "right") || m.in.Value() == ""
+}
+
+// bound is the first key of action for hints, "-" when unbound.
+func (m *model) bound(action string) string {
+	if ks := m.e.Config.Keys[action]; len(ks) > 0 {
+		return ks[0]
+	}
+	return "-"
 }
 
 func (m *model) toggle(o overlay) {
@@ -455,6 +489,8 @@ func (m *model) command(line string) tea.Cmd {
 	case "role", "context", "system":
 		*map[string]*string{"role": &m.steer.Role, "context": &m.steer.Context, "system": &m.steer.System}[f[0]] = arg
 		m.status = f[0] + ": " + orDefault(arg)
+	case "set", "unset", "edit":
+		return m.configCommand(f[0], f[1:])
 	case "policy":
 		lvl, err := policy.Parse(arg)
 		if err != nil || arg == "" {
@@ -606,7 +642,7 @@ func (m *model) View() string {
 	}
 	switch m.over {
 	case help:
-		body = m.overlayBox(i18n.T(helpText), m.vp.Height)
+		body = m.overlayBox(m.helpText(), m.vp.Height)
 	case palette:
 		body = m.overlayBox(m.paletteView(), m.vp.Height)
 	}
@@ -651,36 +687,39 @@ func (m *model) paletteView() string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-const helpText = `Views
-  f2 alt+1     Chat: ask about the target
-  f3 alt+2     Library: history, wiki pages, skills, recipes
-  f4 alt+3     Settings: configuration, environment, language
+// helpText is built from the keymap, so rebinding shows up here.
+func (m *model) helpText() string {
+	var b strings.Builder
+	b.WriteString(m.st.Head.Render(i18n.T("Keys")) + m.st.Muted.Render("  "+i18n.T("rebind with :set keys.ACTION KEY,KEY")) + "\n")
+	for _, a := range config.Actions {
+		keys := strings.Join(m.e.Config.Keys[a.Name], " ")
+		if keys == "" {
+			keys = "-"
+		}
+		fmt.Fprintf(&b, "  %-18s %s\n", trunc(keys, 18), i18n.T(a.Desc))
+	}
+	b.WriteString("\n" + m.st.Head.Render(i18n.T("Commands")) + "\n")
+	for _, c := range commandHelp {
+		fmt.Fprintf(&b, "  %-18s %s\n", c[0], i18n.T(c[1]))
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
 
-Library
-  type         filter the list
-  ↑↓ home end  select · ←→ (empty filter) or ctrl+←→ switch source
-  enter        open full screen · esc back · ctrl+o use in chat
-
-Keys
-  enter        run the current recipe (input = question)
-  tab, ctrl+p  command palette
-  f1, ?        this help
-  pgup/pgdn    scroll the answer (also ↑↓, mouse)
-  esc          close overlay / cancel the request
-  ctrl+c       cancel the request, quit when idle
-
-Commands
-  :RECIPE [text]   run a recipe now (:explain, :tldr, :skill …)
-  :recipe NAME     set the recipe for enter
-  :target PATH     inspect another path or program
-  :driver ID       WrAPI driver (empty = default)
-  :dry             toggle dry run
-  :runner R        ask, agent or chain:NAME (empty = the recipe's own)
-  :role :context :system TEXT   WrAPI prompts for agents and chains
-  :policy LEVEL    read, write, exec, full for this session
-  :agent TASK      an agent works on the target (events stream here)
-  :view NAME       chat, library, settings (:history :runs :wiki :man :tldr)
-  :inspect :skills :recipes :help :q`
+// commandHelp is the ":" command list for the help overlay.
+var commandHelp = [][2]string{
+	{":RECIPE [text]", "run a recipe now (:explain, :tldr, :skill …)"},
+	{":recipe NAME", "set the recipe for enter"},
+	{":target PATH", "inspect another path or program"},
+	{":driver ID", "WrAPI driver (empty = default)"},
+	{":dry", "toggle dry run"},
+	{":runner R", "ask, agent or chain:NAME (empty = the recipe's own)"},
+	{":role :context …", "WrAPI prompts for agents and chains (:system too)"},
+	{":policy LEVEL", "read, write, exec, full for this session"},
+	{":agent TASK", "an agent works on the target (events stream here)"},
+	{":view NAME", "chat, library, settings (:history :runs :wiki :man :tldr)"},
+	{":set KEY VALUE", "change the user config (:unset KEY, :edit)"},
+	{":inspect :skills …", "also :recipes :help :q"},
+}
 
 func orDefault(s string) string {
 	if s == "" {
@@ -724,4 +763,64 @@ func (m *model) resultDoc() string {
 		return m.answer
 	}
 	return m.answer + "\n\n---\n\n### " + i18n.T("Steps") + "\n\n" + strings.Join(m.progress, "\n")
+}
+
+// editedMsg arrives when the editor started by :edit exits.
+type editedMsg struct{ err error }
+
+func configFile() string {
+	if ConfigFile != "" {
+		return ConfigFile
+	}
+	return config.UserFile()
+}
+
+// configCommand runs :set KEY VALUE, :unset KEY and :edit on the user
+// config file, then applies what the TUI can change live.
+func (m *model) configCommand(name string, args []string) tea.Cmd {
+	f := configFile()
+	var err error
+	switch {
+	case name == "edit":
+		if _, serr := os.Stat(f); os.IsNotExist(serr) {
+			if err = config.Init(f, false, false); err != nil {
+				break
+			}
+		}
+		return tea.ExecProcess(config.EditorCommand(f), func(err error) tea.Msg { return editedMsg{err} })
+	case name == "set" && len(args) >= 2:
+		err = config.Set(f, args[0], strings.Join(args[1:], " "), false)
+	case name == "unset" && len(args) == 1:
+		err = config.Unset(f, args[0])
+	default:
+		err = fmt.Errorf("usage: :set KEY VALUE · :unset KEY · :edit")
+	}
+	if err != nil {
+		m.errMsg = err.Error()
+		return nil
+	}
+	m.reloadUI()
+	m.status = i18n.T("saved %s", f)
+	return nil
+}
+
+// reloadUI rereads the config and applies keys, theme and layout. Other
+// keys keep the values (and command-line flags) this session started with.
+func (m *model) reloadUI() {
+	cwd, _ := os.Getwd()
+	c, err := config.Load(ConfigFile, cwd)
+	if err != nil {
+		m.errMsg = err.Error()
+		return
+	}
+	m.e.Config.Keys, m.e.Config.Theme, m.e.Config.Layout = c.Keys, c.Theme, c.Layout
+	m.st = ui.New(c.Theme, ui.ColorEnabled(false, os.Stdout))
+	m.in.PromptStyle, m.spin.Style = m.st.Accent, m.st.Accent
+	m.placeholder()
+	m.resizeLib()
+	if m.view == viewSettings {
+		m.vp.SetContent(m.st.Markdown(m.settingsDoc(), m.w))
+	} else {
+		m.render()
+	}
 }

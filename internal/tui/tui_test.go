@@ -112,7 +112,7 @@ func TestLibraryView(t *testing.T) {
 	m.in.SetValue(":settings")
 	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	drain(t, m, cmd)
-	if m.view != viewSettings || !strings.Contains(m.View(), "INTERLACE_PROVIDER") {
+	if m.view != viewSettings || !strings.Contains(m.View(), "keys.palette") {
 		t.Fatal(":settings")
 	}
 	m.in.SetValue(":history")
@@ -214,5 +214,52 @@ func TestRunsAndAgentChat(t *testing.T) {
 	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if m.runLabel() != "chain:council" || !strings.Contains(m.View(), "chain:council") {
 		t.Fatal(":runner")
+	}
+}
+
+// TestRebindKey: a key bound in the config opens the palette, the old one
+// no longer does; :set rebinds live; one-character keys wait for an empty
+// input line.
+func TestRebindKey(t *testing.T) {
+	isolate(t)
+	if err := config.Set(config.UserFile(), "keys.palette", "f9", false); err != nil {
+		t.Fatal(err)
+	}
+	c, err := config.Load("", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Provider = "dry"
+	e, err := engine.New(c, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := newModel(context.Background(), e, ".")
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+
+	m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	if m.over == palette {
+		t.Fatal("tab still opens the palette")
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyF9})
+	if m.over != palette {
+		t.Fatal("f9 does not open the palette")
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+
+	m.in.SetValue(":set keys.help x")
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.errMsg != "" || m.e.Config.Keys["help"][0] != "x" {
+		t.Fatalf(":set did not rebind: err=%q keys=%v", m.errMsg, m.e.Config.Keys["help"])
+	}
+	m.in.SetValue("e")
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("x")})
+	if m.over == help || m.in.Value() != "ex" {
+		t.Fatalf("x fired while typing: over=%d input=%q", m.over, m.in.Value())
+	}
+	m.in.SetValue("")
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("x")})
+	if m.over != help || !strings.Contains(m.View(), "rebind") {
+		t.Fatal("x on an empty line does not open the help")
 	}
 }
