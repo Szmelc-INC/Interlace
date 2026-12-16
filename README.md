@@ -58,7 +58,7 @@ wrapi start                                   # WrAPI on 127.0.0.1:8787
 ./interlace                                   # TUI
 ```
 
-The TUI has three views: **Chat** (f2) asks about the target, **Library** (f3) browses history, wiki pages, system man pages, tldr pages (local cache, `pages.<lang>` for the UI language), skills, recipes, WrAPI chains, prompts, runs (ctrl+x stop, ctrl+r resume, live refresh) and WrAPI history (type to filter, exact names first, ←→ switch source, enter opens, ctrl+o takes an item back to the chat to ask again), **Settings** (f4) shows the configuration, environment and language. In Chat, `:agent TASK` lets an agent work on the target with its steps streamed; `:runner ask|agent|chain:NAME`, `:role`, `:context`, `:system` steer WrAPI, and `:policy write` raises the permission for the session (shown in red in the top bar). `:` commands and the palette (tab) work everywhere; f1 lists the keys.
+The TUI has three views: **Chat** (f2) asks about the target, **Library** (f3) browses history, wiki pages, system man pages, tldr pages (local cache, `pages.<lang>` for the UI language), skills, recipes, WrAPI chains, prompts, runs (ctrl+x stop, ctrl+r resume, live refresh) and WrAPI history (type to filter, exact names first, ←→ switch source, enter opens, ctrl+o takes an item back to the chat to ask again), **Settings** (f4) shows the key bindings, configuration, environment and language and changes them with `:set KEY VALUE`, `:unset KEY`, `:edit`. In Chat, `:agent TASK` lets an agent work on the target with its steps streamed; `:runner ask|agent|chain:NAME`, `:role`, `:context`, `:system` steer WrAPI, and `:policy write` raises the permission for the session (shown in red in the top bar). `:` commands and the palette (tab) work everywhere; f1 lists the keys.
 
 ## Command groups
 
@@ -112,6 +112,17 @@ New recipes, detectors and providers register themselves; the CLI generates a co
 ```
 
 `interlace env` lists every environment variable with its config key and current value.
+
+Edit without opening the file: `interlace config init` writes a starting file, `config get KEY` prints one effective value, `config set KEY VALUE` / `config unset KEY` change the file (`--project` for `.interlace/config.json`), `config edit` opens `$VISUAL`/`$EDITOR` and checks the result, `config keys` lists every key (shell completion knows them too). `set` writes only the file itself, never values from the environment, and refuses unknown keys, wrong types and user-only keys in a project file.
+
+```sh
+interlace config set theme.preset mono          # dark (default), contrast, mono
+interlace config set theme.accent '#105c5c'     # a color overrides the preset
+interlace config set keys.palette ctrl+space,f9 # rebind a TUI action
+interlace config set layout.library_list_pct 50 # also library_side, wide_min
+```
+
+`keys` maps TUI actions to keys (`view.chat`, `view.library`, `view.settings`, `submit`, `palette`, `help`, `cancel`, `quit`, `up`, `down`, `top`, `bottom`, `scroll.up`, `scroll.down`, `source.prev`, `source.next`, `use`); a file lists only what it rebinds. One-character keys (and ←→) act only while the input line is empty; ctrl+c always quits. In the TUI, `:set KEY VALUE`, `:unset KEY` and `:edit` do the same on the user file; keys, theme and layout apply at once, the help (f1) and Settings show the current bindings.
 
 A project file (`.interlace/config.json`) travels with code that may be anyone's, so it cannot set `provider`, `url`, `token`, `token_env`, `policy` or `wrapi_bin`: those come only from your own config, the environment or flags. Interlace warns when a project file tries.
 

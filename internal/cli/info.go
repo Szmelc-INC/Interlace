@@ -353,12 +353,7 @@ func (a *app) configCmd() *cobra.Command {
 			return a.printJSON(c.Redacted())
 		},
 	}
-	c.AddCommand(&cobra.Command{
-		Use:   "path",
-		Short: i18n.T("Print the user config file path"),
-		Args:  cobra.NoArgs,
-		Run:   func(*cobra.Command, []string) { fmt.Println(config.UserFile()) },
-	})
+	a.configSubs(c)
 	return c
 }
 
