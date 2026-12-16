@@ -1,0 +1,214 @@
+package cli
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/charmbracelet/x/term"
+	"github.com/spf13/cobra"
+
+	"github.com/Szmelc-INC/Interlace/internal/engine"
+	"github.com/Szmelc-INC/Interlace/internal/recipe"
+)
+
+type runFlags struct {
+	skills   []string
+	noSkills bool
+	dry      bool
+	output   string
+	session  string
+	raw      bool
+}
+
+func (a *app) addRunFlags(c *cobra.Command, f *runFlags) {
+	c.Flags().StringSliceVarP(&f.skills, "skill", "s", nil, "always include these skills")
+	c.Flags().BoolVar(&f.noSkills, "no-skills", false, "do not auto-select skills")
+	c.Flags().BoolVarP(&f.dry, "dry-run", "n", false, "print the composed request instead of sending it")
+	c.Flags().StringVarP(&f.output, "output", "o", "", "write the answer to FILE")
+	c.Flags().StringVar(&f.session, "session", "", "continue a provider conversation (WrAPI session id)")
+	c.Flags().BoolVar(&f.raw, "raw", false, "print the answer without Markdown rendering")
+	_ = c.RegisterFlagCompletionFunc("skill", a.completeSkills)
+}
+
+func (a *app) recipeCmd(r recipe.Recipe) *cobra.Command {
+	var f runFlags
+	use := r.Name + " [TARGET]"
+	switch r.Question {
+	case "required":
+		use = r.Name + " TARGET QUESTION…"
+	case "optional":
+		use = r.Name + " [TARGET] [NOTES…]"
+	}
+	short := r.Summary
+	if !r.Ready {
+		short += " [stub]"
+	}
+	c := &cobra.Command{
+		Use:     use,
+		Short:   short,
+		GroupID: "recipes",
+		Long: short + `
+
+TARGET is a directory, a file or a program on PATH (default: .).
+QUESTION/NOTES are joined into one text; "-" reads it from stdin.`,
+		Args: func(cmd *cobra.Command, args []string) error {
+			if r.Question == "required" && len(args) < 2 {
+				return fmt.Errorf("%s needs TARGET and QUESTION (try: interlace %s . \"…\")", r.Name, r.Name)
+			}
+			if r.Question == "" && len(args) > 1 {
+				return fmt.Errorf("%s takes only TARGET", r.Name)
+			}
+			return nil
+		},
+		ValidArgsFunction: func(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
+			if len(args) == 0 {
+				return nil, cobra.ShellCompDirectiveDefault
+			}
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			job, err := jobFrom(r.Name, args, f)
+			if err != nil {
+				return err
+			}
+			return a.run(cmd, job, f)
+		},
+	}
+	a.addRunFlags(c, &f)
+	return c
+}
+
+func jobFrom(name string, args []string, f runFlags) (engine.Job, error) {
+	j := engine.Job{Recipe: name, Input: ".", Skills: f.skills, NoSkills: f.noSkills, Session: f.session}
+	if len(args) > 0 {
+		j.Input = args[0]
+	}
+	if len(args) > 1 {
+		q := strings.Join(args[1:], " ")
+		if q == "-" {
+			data, err := io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
+			if err != nil {
+				return j, err
+			}
+			q = string(data)
+		}
+		j.Question = strings.TrimSpace(q)
+	}
+	return j, nil
+}
+
+func (a *app) run(cmd *cobra.Command, j engine.Job, f runFlags) error {
+	e, err := a.engine()
+	if err != nil {
+		return err
+	}
+	ctx := cmd.Context()
+	pl, err := e.Plan(ctx, j)
+	if err != nil {
+		return err
+	}
+	if f.dry {
+		return a.printPlan(pl)
+	}
+	errSt := a.styles(os.Stderr)
+	tty := term.IsTerminal(os.Stderr.Fd())
+	if tty && !a.json {
+		fmt.Fprintf(os.Stderr, "%s %s %s\n", errSt.Muted.Render("asking"), errSt.Accent.Render(e.Provider.Name()),
+			errSt.Muted.Render(fmt.Sprintf("· %s · %d chars · skills: %s", pl.Target.Summary(), pl.Prompt.Chars, orNone(pl.Prompt.Skills))))
+	}
+	start := time.Now()
+	res, err := e.Execute(ctx, pl)
+	if err != nil {
+		return err
+	}
+	if a.json {
+		return a.printJSON(res)
+	}
+	if f.output != "" {
+		if err := os.WriteFile(f.output, []byte(strings.TrimRight(res.Answer.Text, "\n")+"\n"), 0o644); err != nil {
+			return err
+		}
+		fmt.Fprintln(os.Stderr, errSt.Muted.Render("wrote"), errSt.Accent.Render(f.output))
+	} else {
+		st := a.styles(os.Stdout)
+		if f.raw {
+			st.Color = false
+		}
+		fmt.Print(st.Markdown(res.Answer.Text, ui_width()))
+		if !strings.HasSuffix(res.Answer.Text, "\n") && !st.Color {
+			fmt.Println()
+		}
+	}
+	if tty {
+		meta := []string{}
+		if d := res.Answer.Driver + res.Answer.Model; d != "" {
+			meta = append(meta, d)
+		}
+		meta = append(meta, time.Since(start).Round(100*time.Millisecond).String())
+		if res.Answer.Partial {
+			meta = append(meta, errSt.Danger.Render("partial"))
+		}
+		for _, s := range res.Answer.Sources {
+			meta = append(meta, s.URL)
+		}
+		fmt.Fprintln(os.Stderr, errSt.Muted.Render("— "+strings.Join(meta, " · ")))
+	}
+	return nil
+}
+
+func (a *app) printPlan(pl engine.Plan) error {
+	if a.json {
+		return a.printJSON(pl)
+	}
+	st := a.styles(os.Stdout)
+	md := fmt.Sprintf("# Role\n\n%s\n\n# Context\n\n%s\n\n# Task\n\n%s\n\n---\n%d chars · skills: %s · docs: %s",
+		pl.Prompt.Role, pl.Prompt.Context, pl.Prompt.Task, pl.Prompt.Chars, orNone(pl.Prompt.Skills), orNone(pl.Prompt.Docs))
+	if st.Color {
+		fmt.Print(st.Markdown(md, ui_width()))
+		return nil
+	}
+	fmt.Println(md)
+	return nil
+}
+
+func (a *app) composeCmd() *cobra.Command {
+	var f runFlags
+	c := &cobra.Command{
+		Use:   "compose RECIPE [TARGET] [QUESTION…]",
+		Short: "Show the request a recipe would send (same as RECIPE --dry-run)",
+		Args:  cobra.MinimumNArgs(1),
+		ValidArgsFunction: func(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
+			if len(args) == 0 {
+				return recipe.Names(), cobra.ShellCompDirectiveNoFileComp
+			}
+			return nil, cobra.ShellCompDirectiveDefault
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			j, err := jobFrom(args[0], args[1:], f)
+			if err != nil {
+				return err
+			}
+			f.dry = true
+			return a.run(cmd, j, f)
+		},
+	}
+	a.addRunFlags(c, &f)
+	return c
+}
+
+func orNone(xs []string) string {
+	if len(xs) == 0 {
+		return "none"
+	}
+	return strings.Join(xs, ", ")
+}
+
+func ui_width() int {
+	if w, _, err := term.GetSize(os.Stdout.Fd()); err == nil && w > 0 {
+		return w
+	}
+	return 100
+}
