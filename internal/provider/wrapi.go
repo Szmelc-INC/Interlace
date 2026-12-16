@@ -38,11 +38,12 @@ func newWrAPI(s Settings) (Provider, error) {
 func (w *WrAPI) Name() string { return "wrapi" }
 
 // literal makes sure WrAPI reads a field as text, not as a prompt name:
-// it treats any value containing whitespace as literal.
+// after trimming, it treats any value containing whitespace as literal, so
+// a single token becomes a one-item Markdown list.
 func literal(s string) string {
 	s = strings.TrimSpace(s)
 	if s != "" && !strings.ContainsAny(s, " \t\r\n") {
-		s += "\n"
+		s = "- " + s
 	}
 	return s
 }

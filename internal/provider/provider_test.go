@@ -33,7 +33,7 @@ func TestWrAPIAsk(t *testing.T) {
 		t.Fatalf("one-shot request wrong: path=%s body=%v auth=%q", path, got, auth)
 	}
 	// Single-word context must stay literal (WrAPI reads whitespace-free values as prompt names).
-	if c, _ := got["context"].(string); !strings.ContainsAny(c, " \n") {
+	if c, _ := got["context"].(string); !strings.ContainsAny(strings.TrimSpace(c), " \t\r\n") {
 		t.Fatalf("context %q would be read as a prompt name", c)
 	}
 	if a.Text != "hi" || a.Driver != "google-ai" || a.Elapsed != 1500*time.Millisecond || len(a.Sources) != 1 || a.Session != "" {
