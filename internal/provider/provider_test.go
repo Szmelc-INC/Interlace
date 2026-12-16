@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -106,5 +107,27 @@ func TestOpenAIAsk(t *testing.T) {
 func TestUnknownProvider(t *testing.T) {
 	if _, err := New("nope", Settings{}); err == nil || !strings.Contains(err.Error(), "wrapi") {
 		t.Fatalf("want unknown provider listing names, got %v", err)
+	}
+}
+
+func TestWrAPILimits(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" {
+			_, _ = w.Write([]byte(`{"data":[{"id":"google-ai","wrapi":{"default":true,"max_prompt":8192}},{"id":"pool","wrapi":{"max_prompt":null}}]}`))
+			return
+		}
+		w.WriteHeader(http.StatusRequestEntityTooLarge)
+		_, _ = w.Write([]byte(`{"error":"the prompt is too long: the system prompt, role and context take 8588 characters, the site takes 8192 in one message (choose shorter ones, or none)"}`))
+	}))
+	defer srv.Close()
+	p, _ := New("wrapi", Settings{URL: srv.URL})
+	l := p.(Limiter)
+	if l.MaxPrompt(context.Background(), "") != 8192 || l.MaxPrompt(context.Background(), "pool") != 0 {
+		t.Fatal("max_prompt per driver not read")
+	}
+	_, err := p.Ask(context.Background(), Request{Prompt: "x"})
+	var tl *TooLongError
+	if !errors.As(err, &tl) || tl.Have != 8588 || tl.Max != 8192 {
+		t.Fatalf("want TooLongError 8588/8192, got %#v", err)
 	}
 }

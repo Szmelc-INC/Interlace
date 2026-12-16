@@ -114,8 +114,29 @@ func (e *Engine) Plan(ctx context.Context, j Job) (Plan, error) {
 			ms = all[:len(j.Skills)]
 		}
 	}
-	p := compose.Build(compose.Input{Recipe: r, Target: t, Skills: ms, Question: j.Question, MaxChars: e.Config.MaxChars})
-	return Plan{Job: j, Recipe: r, Target: t, Matches: ms, Prompt: p}, nil
+	pl := Plan{Job: j, Recipe: r, Target: t, Matches: ms}
+	pl.Prompt = pl.compose(e.Config.MaxChars)
+	if lim, ok := e.Provider.(provider.Limiter); ok {
+		if max := lim.MaxPrompt(ctx, j.Driver); max > 0 {
+			room := max - len(pl.Prompt.Role) - len(pl.Prompt.Task) - limitReserve
+			if len(pl.Prompt.Context) > room {
+				pl.Prompt = pl.compose(room)
+			}
+		}
+	}
+	return pl, nil
+}
+
+// limitReserve leaves room for what the backend adds to a message (WrAPI's
+// own system prompt and site notes).
+const limitReserve = 1500
+
+// minContext is the smallest context worth sending after shrinking.
+const minContext = 600
+
+func (pl Plan) compose(maxChars int) compose.Prompt {
+	return compose.Build(compose.Input{Recipe: pl.Recipe, Target: pl.Target, Skills: pl.Matches,
+		Question: pl.Job.Question, MaxChars: max(maxChars, minContext)})
 }
 
 // ErrNotReady is returned for recipes whose engine side is a stub.
@@ -138,10 +159,20 @@ func (e *Engine) Execute(ctx context.Context, pl Plan) (Result, error) {
 	if !pl.Recipe.Ready {
 		return Result{Plan: pl}, fmt.Errorf("recipe %q: %w", pl.Recipe.Name, ErrNotReady)
 	}
-	a, err := e.Provider.Ask(ctx, provider.Request{
-		Role: pl.Prompt.Role, Context: pl.Prompt.Context, Prompt: pl.Prompt.Task,
-		Session: pl.Job.Session, Driver: pl.Job.Driver,
-	})
+	a, err := e.ask(ctx, pl)
+	var tl *provider.TooLongError
+	if errors.As(err, &tl) {
+		// The backend counts things we cannot see; shrink by what it says
+		// was too much (or by a quarter) and try once more.
+		excess := tl.Have - tl.Max
+		if tl.Have == 0 || tl.Max == 0 || excess <= 0 {
+			excess = len(pl.Prompt.Context) / 4
+		}
+		if next := len(pl.Prompt.Context) - excess - 300; next >= minContext {
+			pl.Prompt = pl.compose(next)
+			a, err = e.ask(ctx, pl)
+		}
+	}
 	if err != nil {
 		return Result{Plan: pl}, err
 	}
@@ -154,6 +185,13 @@ func (e *Engine) Execute(ctx context.Context, pl Plan) (Result, error) {
 		res.Saved = &en
 	}
 	return res, nil
+}
+
+func (e *Engine) ask(ctx context.Context, pl Plan) (provider.Answer, error) {
+	return e.Provider.Ask(ctx, provider.Request{
+		Role: pl.Prompt.Role, Context: pl.Prompt.Context, Prompt: pl.Prompt.Task,
+		Session: pl.Job.Session, Driver: pl.Job.Driver,
+	})
 }
 
 // save stores an answer as the page named after the recipe.

@@ -5,7 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -24,6 +27,9 @@ func init() { Register("wrapi", newWrAPI) }
 type WrAPI struct {
 	s Settings
 	c *http.Client
+
+	limitsOnce sync.Once
+	limits     map[string]int // driver -> max_prompt; "" = the default driver
 }
 
 func newWrAPI(s Settings) (Provider, error) {
@@ -123,8 +129,47 @@ func (w *WrAPI) Drivers(ctx context.Context) ([]Driver, error) {
 	return ds, nil
 }
 
+// tooLong matches WrAPI's 413 message: "… take 8588 characters, the site
+// takes 8192 in one message …".
+var tooLong = regexp.MustCompile(`(\d+) characters.*?takes (\d+)`)
+
+// MaxPrompt implements Limiter from the max_prompt WrAPI publishes per site
+// in /v1/models. Pools and chains have no fixed limit (0).
+func (w *WrAPI) MaxPrompt(ctx context.Context, driver string) int {
+	w.limitsOnce.Do(func() {
+		w.limits = map[string]int{}
+		var out struct {
+			Data []struct {
+				ID    string `json:"id"`
+				WrAPI struct {
+					Default   bool `json:"default"`
+					MaxPrompt int  `json:"max_prompt"`
+				} `json:"wrapi"`
+			} `json:"data"`
+		}
+		if call(ctx, w.c, http.MethodGet, join(w.s.URL, "/v1/models"), w.s.Token, nil, &out) != nil {
+			return
+		}
+		for _, d := range out.Data {
+			w.limits[d.ID] = d.WrAPI.MaxPrompt
+			if d.WrAPI.Default {
+				w.limits[""] = d.WrAPI.MaxPrompt
+			}
+		}
+	})
+	return w.limits[first(driver, w.s.Driver)]
+}
+
 func (w *WrAPI) wrap(err error) error {
 	var he *httpError
+	if errors.As(err, &he) && he.Status == http.StatusRequestEntityTooLarge {
+		e := &TooLongError{Msg: "wrapi: " + he.Error()}
+		if m := tooLong.FindStringSubmatch(he.Body); m != nil {
+			e.Have, _ = strconv.Atoi(m[1])
+			e.Max, _ = strconv.Atoi(m[2])
+		}
+		return e
+	}
 	if errors.As(err, &he) {
 		return fmt.Errorf("wrapi: %w", err)
 	}
