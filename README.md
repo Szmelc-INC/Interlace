@@ -8,7 +8,7 @@ Universal, modular agentic interface layer: point any AI at anything (a project,
 
 Interlace detects the target, picks matching **skills** (Agent Skills `SKILL.md`, usable in Claude Code, Codex and other harnesses too), composes a compact context within a character budget, and asks the provider. The default provider is [WrAPI](https://github.com/Szmelc-INC/WrAPI) (free web AI chats on localhost); any OpenAI-compatible backend (Ollama, llama.cpp, OpenRouter, …) works too.
 
-> Status: early development. The pipeline, CLI and TUI work; the wiki store, file edits and packaging are next (see `STATUS.md`).
+> Status: early development. Pipeline, CLI, TUI, local wiki and packaging work; file edits (policy `write`) and an MCP front end are next (see `STATUS.md`).
 
 ## Install
 
@@ -45,6 +45,9 @@ wrapi start                                   # WrAPI on 127.0.0.1:8787
 ./interlace tldr rsync -o rsync.md            # programs on PATH are read via their man page
 ./interlace skill wrapi > SKILL.md            # generate an Agent Skill
 ./interlace inspect . --json                  # what was detected, which skills match
+./interlace explain . --save                  # also store the answer in the local wiki
+./interlace wiki ~/Projects/foo               # write a wiki entry
+./interlace pages                             # list stored pages; `pages SLUG RECIPE` prints one
 ./interlace                                   # TUI
 ```
 
@@ -63,7 +66,7 @@ input ─▶ target.Inspect ─▶ skill.Select ─▶ compose.Build ─▶ poli
 | `internal/policy` | `read < write < exec < full` |
 | `internal/provider` | `Provider` registry: `wrapi` (native `/v1/ask`), `openai`, `ollama`, `dry` |
 | `internal/engine` | `Plan` / `Execute` / `Run`, the only API the CLI and TUI use |
-| `internal/wiki` | Local knowledge base contract and on-disk layout |
+| `internal/wiki` | Local knowledge base (`~/.local/share/interlace/wiki`: `index.json`, `<slug>/<recipe>.md`, history) |
 
 New recipes, detectors and providers register themselves; the CLI generates a command per recipe.
 
