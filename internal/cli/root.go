@@ -36,6 +36,7 @@ type app struct {
 	timeout  int
 	json     bool
 	noColor  bool
+	warned   bool
 }
 
 // Execute runs the CLI and returns the process exit code.
@@ -167,6 +168,11 @@ func (a *app) engine() (*engine.Engine, error) {
 	c, cwd, err := a.load()
 	if err != nil {
 		return nil, err
+	}
+	if len(c.Ignored) > 0 && !a.warned {
+		a.warned = true
+		fmt.Fprintln(os.Stderr, a.styles(os.Stderr).Danger.Render("warning:"),
+			i18n.T("ignored from the project file (user config only): %s", strings.Join(c.Ignored, ", ")))
 	}
 	return engine.New(c, cwd)
 }

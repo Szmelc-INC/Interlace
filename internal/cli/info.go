@@ -346,6 +346,9 @@ func (a *app) configCmd() *cobra.Command {
 					src = []string{"defaults (no config file; create " + config.UserFile() + ")"}
 				}
 				fmt.Fprintln(os.Stderr, st.Muted.Render("# from: "+strings.Join(src, ", ")))
+				if len(c.Ignored) > 0 {
+					fmt.Fprintln(os.Stderr, st.Danger.Render("# "+i18n.T("ignored from the project file (user config only): %s", strings.Join(c.Ignored, ", "))))
+				}
 			}
 			return a.printJSON(c.Redacted())
 		},
