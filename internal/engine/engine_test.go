@@ -1,0 +1,152 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/Szmelc-INC/Interlace/internal/config"
+	"github.com/Szmelc-INC/Interlace/internal/policy"
+	"github.com/Szmelc-INC/Interlace/internal/skill"
+	"github.com/Szmelc-INC/Interlace/internal/target"
+	"github.com/Szmelc-INC/Interlace/internal/wiki"
+)
+
+// project makes a temp Go project with a README, a secret and a nested dir.
+func project(t *testing.T) string {
+	t.Helper()
+	d := t.TempDir()
+	write := func(rel, s string) {
+		p := filepath.Join(d, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("README.md", "# Demo\n\nCodename MARKER-123.\n")
+	write("go.mod", "module demo\n\ngo 1.26\n")
+	write("main.go", "package main\nfunc main(){}\n")
+	write(".env", "API_KEY=supersecret\n")
+	write("secrets.json", `{"k":"supersecret"}`)
+	write("node_modules/x/README.md", "ignored")
+	write(".interlace/skills/demo/SKILL.md", "---\nname: demo\ndescription: The demo project.\nmetadata:\n  match-names: \""+filepath.Base(d)+"\"\n---\n## Usage\nRun it.\n")
+	return d
+}
+
+func newEngine(t *testing.T, cwd string, pol string) *Engine {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	c := config.Default()
+	c.Provider, c.Policy = "dry", pol
+	e, err := New(c, cwd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+func TestRunEndToEndDry(t *testing.T) {
+	d := project(t)
+	e := newEngine(t, d, "read")
+	res, err := e.Run(context.Background(), Job{Recipe: "ask", Input: d, Question: "what is the codename?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tg := res.Plan.Target
+	if tg.Kind != target.KindDir || tg.FileCount != 5 {
+		t.Fatalf("target: kind=%s files=%d %v", tg.Kind, tg.FileCount, tg.Files)
+	}
+	txt := res.Answer.Text
+	for _, want := range []string{"MARKER-123", "what is the codename?", "Skill: demo", "Skill: go-project", "go-module"} {
+		if !strings.Contains(txt, want) {
+			t.Errorf("composed request lacks %q", want)
+		}
+	}
+	if strings.Contains(txt, "supersecret") || strings.Contains(txt, "ignored") {
+		t.Error("secret or skipped dir leaked into the context")
+	}
+	if res.Plan.Matches[0].Skill.Name != "demo" {
+		t.Errorf("project skill should rank first, got %s", res.Plan.Matches[0].Skill.Name)
+	}
+}
+
+func TestBudgetRespected(t *testing.T) {
+	d := project(t)
+	if err := os.WriteFile(filepath.Join(d, "README.md"), []byte(strings.Repeat("lorem ipsum ", 3000)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e := newEngine(t, d, "read")
+	e.Config.MaxChars = 3000
+	pl, err := e.Plan(context.Background(), Job{Recipe: "explain", Input: d})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pl.Prompt.Context) > 3000 || !pl.Prompt.Truncated {
+		t.Fatalf("context %d chars, truncated=%v", len(pl.Prompt.Context), pl.Prompt.Truncated)
+	}
+}
+
+func TestPolicyAndStubs(t *testing.T) {
+	d := project(t)
+	e := newEngine(t, d, "read")
+	_, err := e.Run(context.Background(), Job{Recipe: "edit", Input: d, Question: "x"})
+	var de *policy.DeniedError
+	if !errors.As(err, &de) || de.Need != policy.Write {
+		t.Fatalf("edit under read policy: want DeniedError, got %v", err)
+	}
+	e.Policy = policy.Full
+	if _, err := e.Run(context.Background(), Job{Recipe: "edit", Input: d, Question: "x"}); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("edit stub: want ErrNotReady, got %v", err)
+	}
+	if _, err := e.Run(context.Background(), Job{Recipe: "wiki", Input: d}); !errors.Is(err, wiki.ErrNotImplemented) {
+		t.Fatalf("wiki stub: want ErrNotImplemented, got %v", err)
+	}
+	if _, err := e.Run(context.Background(), Job{Recipe: "ask", Input: d}); err == nil {
+		t.Fatal("ask without question should fail")
+	}
+	if _, err := e.Run(context.Background(), Job{Recipe: "nope", Input: d}); err == nil {
+		t.Fatal("unknown recipe should fail")
+	}
+}
+
+func TestForcedAndNoSkills(t *testing.T) {
+	d := project(t)
+	e := newEngine(t, d, "read")
+	pl, err := e.Plan(context.Background(), Job{Recipe: "explain", Input: d, NoSkills: true, Skills: []string{"wrapi"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pl.Matches) != 1 || pl.Matches[0].Skill.Name != "wrapi" {
+		t.Fatalf("matches: %+v", pl.Matches)
+	}
+	if _, err := e.Plan(context.Background(), Job{Recipe: "explain", Input: d, Skills: []string{"missing"}}); err == nil {
+		t.Fatal("unknown forced skill should fail")
+	}
+}
+
+func TestSkillParse(t *testing.T) {
+	s, err := skill.Parse([]byte("---\nname: a-b\ndescription: d\nmetadata:\n  match-files: [x.toml, \"*.ini\"]\n  priority: 5\n---\n## Usage\nu\n## Rules\nr\n"), "f", "src")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.List("match-files"); len(got) != 2 || got[1] != "*.ini" || s.Priority() != 5 {
+		t.Fatalf("metadata: %v %d", got, s.Priority())
+	}
+	if c := s.Compact(35, "rules"); !strings.Contains(c, "## Rules") || strings.Contains(c, "## Usage") {
+		t.Fatalf("compact should keep the focused section first within budget: %q", c)
+	}
+	if _, err := skill.Parse([]byte("---\nname: Bad Name\n---\n"), "f", "src"); err == nil {
+		t.Fatal("invalid name should fail")
+	}
+	if _, err := skill.Parse([]byte("---\nname: x\n"), "f", "src"); err == nil {
+		t.Fatal("unclosed frontmatter should fail")
+	}
+	if s, err := skill.Parse([]byte("# Title line\nbody"), "plain", "src"); err != nil || s.Name != "plain" || s.Description != "Title line" {
+		t.Fatalf("plain markdown: %v %+v", err, s)
+	}
+}
