@@ -99,6 +99,7 @@
   "from %s: edit and press enter to ask again": "z %s: edytuj i naciśnij enter, aby zapytać ponownie",
   "from:": "źródło:",
   "history is off (config history=false)": "historia jest wyłączona (config history=false)",
+  "ignored from the project file (user config only): %s": "zignorowano z pliku projektu (tylko konfiguracja użytkownika): %s",
   "inspect another path or program": "zbadaj inną ścieżkę lub program",
   "keys and commands": "klawisze i polecenia",
   "language of AI answers (Polish, pl, auto = UI language)": "język odpowiedzi AI (polski, pl, auto = język interfejsu)",

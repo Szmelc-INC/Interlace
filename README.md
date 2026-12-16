@@ -113,6 +113,8 @@ New recipes, detectors and providers register themselves; the CLI generates a co
 
 `interlace env` lists every environment variable with its config key and current value.
 
+A project file (`.interlace/config.json`) travels with code that may be anyone's, so it cannot set `provider`, `url`, `token`, `token_env`, `policy` or `wrapi_bin`: those come only from your own config, the environment or flags. Interlace warns when a project file tries.
+
 ### Languages
 
 The UI language comes from `locale`, else `INTERLACE_LANG`, `LC_ALL`, `LC_MESSAGES`, `LANG` (`pl_PL.UTF-8` → `pl`). Built in: English and Polish (`INTERLACE_LANG=pl interlace --help`). A locale pack is a flat JSON object `{"English text": "translation"}`; drop `<lang>.json` into `interlace locales path` to add a language or override strings (`interlace locales` lists them). Translations must keep the `%s`/`%d`/`%q` verbs of the English text; the test suite checks the built-in packs.

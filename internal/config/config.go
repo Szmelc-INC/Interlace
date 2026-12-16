@@ -58,6 +58,8 @@ type Config struct {
 
 	// Sources lists the files that were read, for `interlace config`.
 	Sources []string `json:"-"`
+	// Ignored lists user-only keys a project file tried to set.
+	Ignored []string `json:"-"`
 }
 
 // DefaultTheme is the dark palette.
@@ -107,11 +109,17 @@ func Load(path, cwd string) (Config, error) {
 	if path == "" {
 		path = UserFile()
 	}
-	for _, f := range []string{path, filepath.Join(ProjectDir(cwd), "config.json")} {
-		if err := c.merge(f); err != nil {
-			return c, err
-		}
+	if err := c.merge(path); err != nil {
+		return c, err
 	}
+	// A project file comes with the code in the working directory, which
+	// may be anyone's: it must not choose what runs, where requests and
+	// tokens go, or how much an agent may do.
+	trusted := c
+	if err := c.merge(filepath.Join(ProjectDir(cwd), "config.json")); err != nil {
+		return c, err
+	}
+	c.Ignored = c.restoreUserOnly(trusted)
 	c.env()
 	if c.Token == "" && c.TokenEnv != "" {
 		c.Token = os.Getenv(c.TokenEnv)
@@ -210,4 +218,32 @@ func (c Config) Redacted() Config {
 		c.Token = strings.Repeat("*", 8)
 	}
 	return c
+}
+
+// UserOnly are the keys a project file (.interlace/config.json) may not
+// set: the program Interlace runs, where requests and tokens go, and the
+// permission level.
+var UserOnly = []string{"wrapi_bin", "url", "token", "token_env", "policy", "provider"}
+
+// restoreUserOnly puts back the user-only values of trusted and returns the
+// keys the project file changed.
+func (c *Config) restoreUserOnly(trusted Config) []string {
+	var changed []string
+	for _, f := range []struct {
+		key      string
+		dst, src *string
+	}{
+		{"wrapi_bin", &c.WrAPIBin, &trusted.WrAPIBin},
+		{"url", &c.URL, &trusted.URL},
+		{"token", &c.Token, &trusted.Token},
+		{"token_env", &c.TokenEnv, &trusted.TokenEnv},
+		{"policy", &c.Policy, &trusted.Policy},
+		{"provider", &c.Provider, &trusted.Provider},
+	} {
+		if *f.dst != *f.src {
+			changed = append(changed, f.key)
+			*f.dst = *f.src
+		}
+	}
+	return changed
 }
