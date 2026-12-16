@@ -49,6 +49,11 @@ wrapi start                                   # WrAPI on 127.0.0.1:8787
 ./interlace wiki ~/Projects/foo               # write a wiki entry
 ./interlace pages                             # list stored pages; `pages SLUG RECIPE` prints one
 ./interlace history -n 10                     # past jobs; `history ID` prints one
+./interlace agent . "add a --verbose flag" -p exec   # a WrAPI agent works on the directory
+./interlace edit . "fix the typo in README" -p write # edit = agent that may change files
+./interlace chain run council . "is this design sound?"  # WrAPI chains (`chain`, `chain show NAME`)
+./interlace explain . --runner chain:council --role reviewer  # any recipe via ask, agent or chain:NAME
+./interlace prompts                           # WrAPI prompts for --role/--context/--system
 ./interlace env                               # every INTERLACE_* variable and its value
 ./interlace                                   # TUI
 ```
@@ -59,11 +64,20 @@ wrapi start                                   # WrAPI on 127.0.0.1:8787
 
 | Group | Meaning | Commands |
 |---|---|---|
-| **read** | input-reading: reads and processes | ask, explain, use, guide, develop, inspect, compose, skills, recipes, pages, history |
+| **read** | input-reading: reads and processes | ask, explain, use, guide, develop, inspect, compose, skills, recipes, pages, history, prompts |
 | **write** | output-writing: produces or stores | readme, man, tldr, skill, completions, wiki, edit |
-| **exec** | managing-execution: runs and manages | drivers, config, env, locales, tui, version, completion |
+| **exec** | managing-execution: runs and manages | agent, chain, drivers, config, env, locales, tui, version, completion |
 
-Recipes carry their group (`recipe.Group`) and a runner (`ask`, `agent`, `chain:NAME`); see [ROADMAP.md](ROADMAP.md) for WrAPI agents and chains.
+Recipes carry their group (`recipe.Group`) and a runner: `ask` (one message), `agent` (`wrapi agent` works on the target directory) or `chain:NAME` (`wrapi chain run`). `--runner` overrides it for any recipe; a provider without agents or chains falls back to ask with a note. The policy decides what an agent may do:
+
+| policy | agent flags |
+|---|---|
+| read | `-read-only -no-run` |
+| write | `-no-run` (edits files) |
+| exec | runs commands in the sandbox |
+| full | commands may also use the network |
+
+Chains see the target directory and may change it under `write`. Progress events stream to stderr (`-q` hides them); `--role`, `--context`, `--system` pick WrAPI prompts, `-i NAME=VALUE` sets chain inputs. See [ROADMAP.md](ROADMAP.md) for what comes next.
 
 ## Pipeline
 
@@ -75,10 +89,10 @@ input ─▶ target.Inspect ─▶ skill.Select ─▶ compose.Build ─▶ poli
 |---|---|
 | `internal/target` | `Detector` registry → `Target` (dir/file; binary via `man`, `--help` only with policy `exec`) |
 | `internal/skill` | SKILL.md parser, layered store (builtin → `~/.config/interlace/skills` → `.interlace/skills`), matching via `metadata.match-*` |
-| `internal/recipe` | Registry of tasks (ask, explain, use, guide, develop, readme, man, tldr, skill, completions, wiki; edit is a stub) |
+| `internal/recipe` | Registry of tasks (ask, explain, use, guide, develop, readme, man, tldr, skill, completions, wiki, agent, edit), each with a group and a runner |
 | `internal/compose` | Pure: recipe + target + skills → role / context / task within `max_chars` |
 | `internal/policy` | `read < write < exec < full` |
-| `internal/provider` | `Provider` registry: `wrapi` (native `/v1/ask`), `openai`, `ollama`, `dry` |
+| `internal/provider` | `Provider` registry: `wrapi` (native `/v1/ask`; chains, agents, prompts through the `wrapi` program, JSONL events), `openai`, `ollama`, `dry` |
 | `internal/engine` | `Plan` / `Execute` / `Run`, the only API the CLI and TUI use |
 | `internal/history` | Every job that reached a provider, `~/.local/share/interlace/history.jsonl` |
 | `internal/i18n` | `T("English text")` with locale packs: built-in `pl`, user `~/.config/interlace/locales/<lang>.json` |

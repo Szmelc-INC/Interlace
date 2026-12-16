@@ -1,14 +1,14 @@
-progress: 1/11
-last_touched: ROADMAP.md, README.md, STATUS.md, internal/recipe/recipe.go, internal/recipe/builtin.go, internal/provider/runner.go, internal/history/history.go, internal/history/history_test.go, internal/i18n/i18n.go, internal/i18n/i18n_test.go, internal/i18n/locales/pl.json, internal/config/config.go, internal/engine/engine.go, internal/engine/engine_test.go, internal/cli/root.go, internal/cli/recipes.go, internal/cli/manage.go
+progress: 3/11
+last_touched: internal/provider/wrapicli.go, internal/provider/wrapicli_test.go, internal/provider/provider.go, internal/engine/runner.go, internal/engine/engine.go, internal/engine/engine_test.go, internal/recipe/builtin.go, internal/cli/exec.go, internal/cli/recipes.go, internal/cli/root.go, README.md, ROADMAP.md, STATUS.md
 
 ## DONE
-- Contracts: recipe Group/Runner, CLI groups read/write/exec, history store + `history`, `config.EnvVars` + `env`, `i18n.T` + `locales`, provider `Chainer`/`Agenter`/`Prompter`.
-- `go test -mod=vendor ./...` green; dry jobs listed by `interlace history`; `INTERLACE_LANG=pl --help` shows Polish groups.
+- WrAPI exec adapter (chains, agents, prompts; JSONL events, SIGINT cancel), `agent`/`chain`/`prompts`, `--runner/--role/--context/--system/-i`; `edit` = agent under policy write.
+- Tests green (fake wrapi via TestMain); live agent, chain critique and edit verified.
 
 ## NEXT
-[2/11] ROADMAP.md slice 2: WrAPI exec adapter implementing runner.go interfaces (`wrapi -addr H:P -json …` JSONL, SIGINT cancel, `wrapi_bin`), commands agent/chain/prompts (internal/cli/exec.go), engine Runner dispatch.
+[4/11] ROADMAP.md slice 4: TUI view registry (Chat, Library, History, Runs, Settings) + `internal/library` Source (List/Get) over wiki, history, skills, recipes; paths internal/tui/, internal/library/.
 
 ## PINNED CONTEXT
 - Front ends call only `engine`; recipes/detectors/providers self-register.
-- WrAPI agent/chain/prompt are CLI-only (no HTTP); events: chain/agent `Event` JSONL, `done` carries the result.
-- New deps need `go mod vendor`; strings go through `i18n.T`.
+- WrAPI agent/chain/prompt run via the `wrapi` program (WRAPI_ADDR env); `done` event = result.
+- New bubbles subpackages need `go mod vendor`; strings go through `i18n.T`.

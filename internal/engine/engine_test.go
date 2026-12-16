@@ -103,9 +103,9 @@ func TestPolicyAndStubs(t *testing.T) {
 	if !errors.As(err, &de) || de.Need != policy.Write {
 		t.Fatalf("edit under read policy: want DeniedError, got %v", err)
 	}
-	e.Policy = policy.Full
-	if _, err := e.Run(context.Background(), Job{Recipe: "edit", Input: d, Question: "x"}); !errors.Is(err, ErrNotReady) {
-		t.Fatalf("edit stub: want ErrNotReady, got %v", err)
+	e.Policy = policy.Write
+	if pl, err := e.Plan(context.Background(), Job{Recipe: "edit", Input: d, Question: "x"}); err != nil || pl.Runner != "ask" || pl.Note == "" {
+		t.Fatalf("edit on a provider without agents falls back to ask: %q %v", pl.Runner, err)
 	}
 	if _, err := e.Run(context.Background(), Job{Recipe: "ask", Input: d}); err == nil {
 		t.Fatal("ask without question should fail")
@@ -245,7 +245,7 @@ func TestHistoryRecorded(t *testing.T) {
 	if _, err := e.Run(context.Background(), Job{Recipe: "ask", Input: d, Question: "codename?"}); err != nil {
 		t.Fatal(err)
 	}
-	_, _ = e.Run(context.Background(), Job{Recipe: "edit", Input: d, Question: "x"}) // denied: not recorded
+	_, _ = e.Run(context.Background(), Job{Recipe: "edit", Input: d, Question: "x"}) // denied under read: not recorded
 	rs, err := e.History.List(history.Filter{})
 	if err != nil || len(rs) != 1 {
 		t.Fatalf("want 1 record, got %d (%v)", len(rs), err)
@@ -257,6 +257,70 @@ func TestHistoryRecorded(t *testing.T) {
 	for name, want := range map[string]recipe.Group{"ask": recipe.Read, "tldr": recipe.Write, "wiki": recipe.Write, "edit": recipe.Write} {
 		if r, _ := recipe.Get(name); r.Group != want {
 			t.Errorf("recipe %s group %q, want %q", name, r.Group, want)
+		}
+	}
+}
+
+// runnerProv records agent and chain specs.
+type runnerProv struct {
+	limited
+	agent provider.AgentSpec
+	chain provider.ChainSpec
+}
+
+func (p *runnerProv) RunAgent(_ context.Context, s provider.AgentSpec, on provider.OnEvent) (provider.Answer, error) {
+	p.agent = s
+	if on != nil {
+		on(provider.Event{Type: "action", Tool: "read"})
+	}
+	return provider.Answer{Text: "agent done", Run: "agent-1"}, nil
+}
+
+func (p *runnerProv) Chains(context.Context) ([]provider.ChainInfo, error) { return nil, nil }
+func (p *runnerProv) ShowChain(context.Context, string) (string, error)    { return "", nil }
+func (p *runnerProv) RunChain(_ context.Context, s provider.ChainSpec, _ provider.OnEvent) (provider.Answer, error) {
+	p.chain = s
+	return provider.Answer{Text: "chain done"}, nil
+}
+
+func TestRunnerDispatch(t *testing.T) {
+	d := project(t)
+	e := newEngine(t, d, "write")
+	p := &runnerProv{}
+	e.Provider = p
+	ctx := context.Background()
+
+	var events int
+	res, err := e.Run(ctx, Job{Recipe: "agent", Input: d, Question: "add a flag", OnEvent: func(provider.Event) { events++ }})
+	if err != nil || res.Answer.Text != "agent done" || res.Plan.Runner != "agent" || events != 1 {
+		t.Fatalf("agent: %+v %v events=%d", res.Plan.Runner, err, events)
+	}
+	if p.agent.Dir != d || p.agent.ReadOnly || !p.agent.NoRun || p.agent.Net || p.agent.Task != "add a flag" || p.agent.Role == "" {
+		t.Fatalf("agent spec under write: %+v", p.agent)
+	}
+
+	res, err = e.Run(ctx, Job{Recipe: "explain", Input: d, Runner: "chain:council", Steering: provider.Steering{Role: "reviewer"}})
+	if err != nil || res.Answer.Text != "chain done" {
+		t.Fatalf("chain: %v", err)
+	}
+	if p.chain.Name != "council" || p.chain.Dir != d || !p.chain.Write || p.chain.Role != "reviewer" || !strings.Contains(p.chain.Input, "MARKER-123") {
+		t.Fatalf("chain spec: %+v", p.chain)
+	}
+
+	if _, err := e.Plan(ctx, Job{Recipe: "explain", Input: d, Runner: "bogus"}); err == nil {
+		t.Fatal("unknown runner accepted")
+	}
+
+	// A provider without the capability falls back to ask.
+	dry := newEngine(t, d, "read")
+	pl, err := dry.Plan(ctx, Job{Recipe: "agent", Input: d, Question: "x"})
+	if err != nil || pl.Runner != "ask" || pl.Note == "" {
+		t.Fatalf("fallback: %q %q %v", pl.Runner, pl.Note, err)
+	}
+	for lvl, want := range map[policy.Level][3]bool{policy.Read: {true, true, false}, policy.Exec: {false, false, false}, policy.Full: {false, false, true}} {
+		ro, nr, net := AgentPermissions(lvl)
+		if [3]bool{ro, nr, net} != want {
+			t.Errorf("permissions %s: %v %v %v", lvl, ro, nr, net)
 		}
 	}
 }
