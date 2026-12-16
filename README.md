@@ -61,7 +61,7 @@ input ─▶ target.Inspect ─▶ skill.Select ─▶ compose.Build ─▶ poli
 |---|---|
 | `internal/target` | `Detector` registry → `Target` (dir/file; binary via `man`, `--help` only with policy `exec`) |
 | `internal/skill` | SKILL.md parser, layered store (builtin → `~/.config/interlace/skills` → `.interlace/skills`), matching via `metadata.match-*` |
-| `internal/recipe` | Registry of tasks (ask, explain, use, guide, develop, readme, man, tldr, skill, completions; edit and wiki are stubs) |
+| `internal/recipe` | Registry of tasks (ask, explain, use, guide, develop, readme, man, tldr, skill, completions, wiki; edit is a stub) |
 | `internal/compose` | Pure: recipe + target + skills → role / context / task within `max_chars` |
 | `internal/policy` | `read < write < exec < full` |
 | `internal/provider` | `Provider` registry: `wrapi` (native `/v1/ask`), `openai`, `ollama`, `dry` |
