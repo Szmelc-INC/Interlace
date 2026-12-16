@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -33,6 +34,7 @@ type Job struct {
 	NoSkills bool     `json:"no_skills,omitempty"`
 	Session  string   `json:"session,omitempty"`
 	Driver   string   `json:"driver,omitempty"` // overrides the configured driver
+	Save     bool     `json:"save,omitempty"`   // also store the answer in the wiki
 }
 
 // Plan is everything decided before the provider is called.
@@ -48,6 +50,7 @@ type Plan struct {
 type Result struct {
 	Plan   Plan            `json:"plan"`
 	Answer provider.Answer `json:"answer"`
+	Saved  *wiki.Entry     `json:"saved,omitempty"`
 }
 
 // Engine wires the stages together.
@@ -56,7 +59,12 @@ type Engine struct {
 	Policy   policy.Level
 	Skills   *skill.Store
 	Provider provider.Provider
+	Wiki     wiki.Store
 }
+
+// WikiDir is the default wiki root. Writing there is allowed under every
+// policy: it is Interlace's own data, not the target.
+func WikiDir() string { return filepath.Join(config.DataDir(), "wiki") }
 
 // New builds an engine from configuration; cwd locates project skills.
 func New(c config.Config, cwd string) (*Engine, error) {
@@ -71,7 +79,8 @@ func New(c config.Config, cwd string) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Engine{Config: c, Policy: lvl, Skills: skill.Load(c.SkillLayers(cwd)), Provider: p}, nil
+	return &Engine{Config: c, Policy: lvl, Skills: skill.Load(c.SkillLayers(cwd)), Provider: p,
+		Wiki: wiki.Open(WikiDir())}, nil
 }
 
 // Inspect only detects the target.
@@ -127,11 +136,7 @@ func (e *Engine) Execute(ctx context.Context, pl Plan) (Result, error) {
 		return Result{Plan: pl}, err
 	}
 	if !pl.Recipe.Ready {
-		cause := ErrNotReady
-		if pl.Recipe.Output == recipe.Wiki {
-			cause = wiki.ErrNotImplemented
-		}
-		return Result{Plan: pl}, fmt.Errorf("recipe %q: %w", pl.Recipe.Name, cause)
+		return Result{Plan: pl}, fmt.Errorf("recipe %q: %w", pl.Recipe.Name, ErrNotReady)
 	}
 	a, err := e.Provider.Ask(ctx, provider.Request{
 		Role: pl.Prompt.Role, Context: pl.Prompt.Context, Prompt: pl.Prompt.Task,
@@ -140,5 +145,32 @@ func (e *Engine) Execute(ctx context.Context, pl Plan) (Result, error) {
 	if err != nil {
 		return Result{Plan: pl}, err
 	}
-	return Result{Plan: pl, Answer: a}, nil
+	res := Result{Plan: pl, Answer: a}
+	if pl.Recipe.Output == recipe.Wiki || pl.Job.Save {
+		en, err := e.save(pl, a)
+		if err != nil {
+			return res, fmt.Errorf("saving to the wiki: %w", err)
+		}
+		res.Saved = &en
+	}
+	return res, nil
+}
+
+// save stores an answer as the page named after the recipe.
+func (e *Engine) save(pl Plan, a provider.Answer) (wiki.Entry, error) {
+	if e.Wiki == nil {
+		return wiki.Entry{}, errors.New("no wiki store configured")
+	}
+	if strings.TrimSpace(a.Text) == "" {
+		return wiki.Entry{}, errors.New("empty answer")
+	}
+	t := pl.Target
+	driver := a.Driver
+	if driver == "" {
+		driver = a.Model
+	}
+	return e.Wiki.Put(wiki.Entry{
+		Slug: wiki.Slug(t), Target: t.Name, Kind: string(t.Kind), Path: t.Path,
+		Recipe: pl.Recipe.Name, Driver: driver, TargetInfo: &t,
+	}, a.Text)
 }

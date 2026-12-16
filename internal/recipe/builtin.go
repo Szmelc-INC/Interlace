@@ -68,9 +68,9 @@ func init() {
 			Task:         "Make this change to {{name}}: {{question}}", Needs: policy.Write, Output: Apply,
 		},
 		{
-			Name: "wiki", Summary: "Store a knowledge entry in the local wiki (not implemented yet)", Question: "optional",
+			Name: "wiki", Summary: "Write a knowledge entry and store it in the local wiki", Question: "optional",
 			Instructions: "Write a compact wiki entry: summary, usage, configuration, links between concepts.",
-			Task:         "Write the wiki entry for {{name}}. {{question}}", Output: Wiki,
+			Task:         "Write the wiki entry for {{name}}. {{question}}", Output: Wiki, Ready: true,
 		},
 	} {
 		Register(r)

@@ -98,7 +98,7 @@ Run without arguments in a terminal to open the TUI.`,
 		root.AddCommand(a.recipeCmd(r))
 	}
 	for _, c := range []*cobra.Command{a.inspectCmd(), a.composeCmd(), a.skillsCmd(), a.recipesCmd(),
-		a.driversCmd(), a.configCmd(), a.versionCmd(), a.tuiCmd()} {
+		a.pagesCmd(), a.driversCmd(), a.configCmd(), a.versionCmd(), a.tuiCmd()} {
 		c.GroupID = "info"
 		root.AddCommand(c)
 	}
