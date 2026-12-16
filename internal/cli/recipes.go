@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Szmelc-INC/Interlace/internal/engine"
+	"github.com/Szmelc-INC/Interlace/internal/i18n"
 	"github.com/Szmelc-INC/Interlace/internal/recipe"
 	"github.com/Szmelc-INC/Interlace/internal/wiki"
 )
@@ -45,11 +46,11 @@ func (a *app) recipeCmd(r recipe.Recipe) *cobra.Command {
 	case "optional":
 		use = r.Name + " [TARGET] [NOTES…]"
 	}
-	short := r.Summary
+	short := i18n.T(r.Summary)
 	c := &cobra.Command{
 		Use:     use,
 		Short:   short,
-		GroupID: "recipes",
+		GroupID: string(r.Group),
 		Long: short + `
 
 TARGET is a directory, a file or a program on PATH (default: .).

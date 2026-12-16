@@ -1,0 +1,30 @@
+# Roadmap
+
+A DAG of slices. Each slice is one branch, one PR, one context: read
+`STATUS.md`, do the slice named in `## NEXT`, verify with
+`go test -mod=vendor ./...`, merge, rewrite `STATUS.md`.
+
+Command groups (frozen in slice 1):
+
+| group | meaning                                   | commands |
+|-------|-------------------------------------------|----------|
+| read  | input-reading: reads and processes        | ask explain use guide develop inspect compose skills recipes pages history prompts |
+| write | output-writing: produces or stores        | readme man tldr skill completions wiki edit |
+| exec  | managing-execution: runs and manages      | agent chain tui drivers config env version completion help |
+
+| id | slice | deps | paths | done when |
+|----|-------|------|-------|-----------|
+| 1 | Contracts: `recipe.Group`/`Runner`, CLI groups read/write/exec, `history` store written by the engine + `interlace history`, `config.EnvVars` registry + `interlace env`, `i18n.T` (gettext-style keys, en fallback, embedded + user packs), `provider` capability interfaces (`Chainer`, `Agenter`, `Prompter`) | – | internal/{recipe,cli,history,config,i18n,provider,engine} | tests green, `interlace history` lists a dry run |
+| 2 | WrAPI exec adapter (`wrapi … -json` JSONL events, SIGINT cancel, `wrapi_bin`), `interlace agent`, `interlace chain [list\|show\|run]`, `interlace prompts`; recipe `Runner` dispatch (`agent`, `chain:NAME`, fallback ask); `--role/--context/--system` | 1 | internal/provider/wrapicli.go, internal/engine, internal/cli/exec.go | fake-wrapi test passes; live `interlace chain list` |
+| 3 | `edit` via `wrapi agent` (policy read → `-read-only -no-run`, write → `-no-run`, exec → run, full → `-net`) | 2 | internal/recipe/builtin.go, internal/engine | dry/fake test; live edit on a scratch dir |
+| 4 | TUI view registry: Chat, Library, History, Runs, Settings; `library.Source` (List/Get) over wiki, history, skills, recipes | 1 | internal/tui/, internal/library/ | TUI opens, tabs switch, preview renders |
+| 5 | TUI Runs: start chain/agent, stream events, `log -f`, stop/resume | 2, 4 | internal/tui/runs.go | streams a fake run |
+| 6 | Library sources: system `man`, tldr cache/client, WrAPI chains, prompts, agent runs, WrAPI history (`--run interlace`), drivers | 2, 4 | internal/library/ | each source lists + previews |
+| 7 | i18n catalogs: `pl` pack, all CLI/TUI strings through `T`, `interlace locales`, `answer_language` in the role | 1 | internal/i18n/locales/, internal/compose | `INTERLACE_LANG=pl interlace --help` is Polish |
+| 8 | Configurability: keymap, layout, theme presets, `config get/set/edit/init`, TUI Settings editing | 4 | internal/config, internal/tui | rebinding a key works |
+| 9 | UX polish: multiline input, input history (↑), fuzzy filter, toasts, OSC52 copy, save/export, help from keymap, empty states, onboarding | 4, 8 | internal/tui | manual run |
+| 10 | MCP stdio front end + `skills export` to harness dirs | 2 | internal/mcp, internal/cli | MCP initialize/tools/list round trip |
+| 11 | Docs/packaging: README, man page, completions, PKGBUILD/flake bump | all | README.md, PKGBUILD, flake.nix | build + `makepkg --verifysource` |
+
+Bulk/mechanical leaves (catalog translation, tldr/man drafts for the wiki)
+go to WrAPI (`wrapi chain`, `wrapi_batch`) and are verified before use.

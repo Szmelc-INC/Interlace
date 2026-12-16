@@ -48,8 +48,22 @@ wrapi start                                   # WrAPI on 127.0.0.1:8787
 ./interlace explain . --save                  # also store the answer in the local wiki
 ./interlace wiki ~/Projects/foo               # write a wiki entry
 ./interlace pages                             # list stored pages; `pages SLUG RECIPE` prints one
+./interlace history -n 10                     # past jobs; `history ID` prints one
+./interlace env                               # every INTERLACE_* variable and its value
 ./interlace                                   # TUI
 ```
+
+## Command groups
+
+`interlace --help` sorts every command into one of three groups:
+
+| Group | Meaning | Commands |
+|---|---|---|
+| **read** | input-reading: reads and processes | ask, explain, use, guide, develop, inspect, compose, skills, recipes, pages, history |
+| **write** | output-writing: produces or stores | readme, man, tldr, skill, completions, wiki, edit |
+| **exec** | managing-execution: runs and manages | drivers, config, env, locales, tui, version, completion |
+
+Recipes carry their group (`recipe.Group`) and a runner (`ask`, `agent`, `chain:NAME`); see [ROADMAP.md](ROADMAP.md) for WrAPI agents and chains.
 
 ## Pipeline
 
@@ -66,6 +80,8 @@ input ─▶ target.Inspect ─▶ skill.Select ─▶ compose.Build ─▶ poli
 | `internal/policy` | `read < write < exec < full` |
 | `internal/provider` | `Provider` registry: `wrapi` (native `/v1/ask`), `openai`, `ollama`, `dry` |
 | `internal/engine` | `Plan` / `Execute` / `Run`, the only API the CLI and TUI use |
+| `internal/history` | Every job that reached a provider, `~/.local/share/interlace/history.jsonl` |
+| `internal/i18n` | `T("English text")` with locale packs: built-in `pl`, user `~/.config/interlace/locales/<lang>.json` |
 | `internal/wiki` | Local knowledge base (`~/.local/share/interlace/wiki`: `index.json`, `<slug>/<recipe>.md`, history) |
 
 New recipes, detectors and providers register themselves; the CLI generates a command per recipe.
@@ -75,8 +91,11 @@ New recipes, detectors and providers register themselves; the CLI generates a co
 `interlace config` prints the effective settings and their sources: defaults → `~/.config/interlace/config.json` → `.interlace/config.json` → `INTERLACE_*` env → flags.
 
 ```json
-{ "provider": "wrapi", "driver": "pool", "policy": "read", "max_chars": 12000, "timeout_sec": 180 }
+{ "provider": "wrapi", "driver": "pool", "policy": "read", "max_chars": 12000, "timeout_sec": 180,
+  "locale": "pl", "history": true, "wrapi_bin": "wrapi" }
 ```
+
+`interlace env` lists every environment variable with its config key and current value. The UI language comes from `locale`, else `INTERLACE_LANG`, `LC_ALL`, `LC_MESSAGES`, `LANG`; `interlace locales` lists the packs.
 
 Global flags: `--provider/-P`, `--url`, `--driver/-d`, `--model/-m`, `--policy/-p`, `--max-chars`, `--timeout`, `--json`, `--no-color` (also `NO_COLOR`). Completions: `interlace completion bash|zsh|fish`.
 

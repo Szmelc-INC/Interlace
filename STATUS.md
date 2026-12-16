@@ -1,16 +1,14 @@
-progress: 5/8
-last_touched: internal/wiki/fs.go, internal/engine/engine.go, internal/cli/info.go, PKGBUILD, flake.nix, .github/workflows/ci.yml, README.md, STATUS.md
+progress: 1/11
+last_touched: ROADMAP.md, README.md, STATUS.md, internal/recipe/recipe.go, internal/recipe/builtin.go, internal/provider/runner.go, internal/history/history.go, internal/history/history_test.go, internal/i18n/i18n.go, internal/i18n/i18n_test.go, internal/i18n/locales/pl.json, internal/config/config.go, internal/engine/engine.go, internal/engine/engine_test.go, internal/cli/root.go, internal/cli/recipes.go, internal/cli/manage.go
 
 ## DONE
-- Packaging (vendor, PKGBUILD, flake, manual CI) and FS wiki store with `--save`/`pages` merged (PRs #2, #3).
-- `go test -mod=vendor ./...` green; live `tldr wrapi --save` stored and listed.
+- Contracts: recipe Group/Runner, CLI groups read/write/exec, history store + `history`, `config.EnvVars` + `env`, `i18n.T` + `locales`, provider `Chainer`/`Agenter`/`Prompter`.
+- `go test -mod=vendor ./...` green; dry jobs listed by `interlace history`; `INTERLACE_LANG=pl --help` shows Polish groups.
 
 ## NEXT
-[6/8] `edit` recipe: parse unified diffs from the answer, show them, apply under policy `write` (internal/recipe/builtin.go, internal/engine/, new internal/apply/).
-[7/8] MCP stdio front end over engine + `skills export` to harness dirs (independent of 6).
-Later: [8] WrAPI chains for bulk wiki builds; flake untested (no nix locally).
+[2/11] ROADMAP.md slice 2: WrAPI exec adapter implementing runner.go interfaces (`wrapi -addr H:P -json …` JSONL, SIGINT cancel, `wrapi_bin`), commands agent/chain/prompts (internal/cli/exec.go), engine Runner dispatch.
 
 ## PINNED CONTEXT
 - Front ends call only `engine`; recipes/detectors/providers self-register.
-- WrAPI: `/v1/ask` ephemeral, role/context literal text, drivers via `/v1/models`.
-- New deps need `go mod vendor`; CI gofmt checks cmd/ internal/ only.
+- WrAPI agent/chain/prompt are CLI-only (no HTTP); events: chain/agent `Event` JSONL, `done` carries the result.
+- New deps need `go mod vendor`; strings go through `i18n.T`.

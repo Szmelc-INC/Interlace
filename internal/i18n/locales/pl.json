@@ -1,0 +1,9 @@
+{
+  "Read (input-reading: reads and processes):": "Odczyt (czyta i przetwarza):",
+  "Write (output-writing: produces or stores):": "Zapis (tworzy lub zapisuje):",
+  "Exec (managing-execution: runs and manages):": "Wykonanie (uruchamia i zarządza):",
+  "no history yet": "historia jest pusta",
+  "history is off (config history=false)": "historia jest wyłączona (config history=false)",
+  "Environment variables": "Zmienne środowiskowe",
+  "Available locale packs": "Dostępne pakiety językowe"
+}

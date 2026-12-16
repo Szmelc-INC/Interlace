@@ -24,6 +24,30 @@ const (
 	Wiki Output = "wiki"
 )
 
+// Group sorts commands by what they do with data. Every recipe and every
+// CLI command belongs to exactly one group.
+type Group string
+
+const (
+	// Read is input-reading: reads and processes, prints an analysis.
+	Read Group = "read"
+	// Write is output-writing: produces an artifact or stores something.
+	Write Group = "write"
+	// Exec is managing-execution: runs, configures and manages things.
+	Exec Group = "exec"
+)
+
+// Groups lists the groups in display order.
+func Groups() []Group { return []Group{Read, Write, Exec} }
+
+// Runner values. A recipe without a Runner is asked as one message.
+const (
+	RunAsk   = "ask"
+	RunAgent = "agent"
+	// RunChain is a prefix: "chain:NAME" runs the WrAPI chain NAME.
+	RunChain = "chain:"
+)
+
 // Recipe describes one task.
 type Recipe struct {
 	Name    string `json:"name"`
@@ -38,6 +62,13 @@ type Recipe struct {
 	Question string       `json:"question,omitempty"`
 	Needs    policy.Level `json:"needs"`
 	Output   Output       `json:"output"`
+	// Group is the command group (read, write, exec).
+	Group Group `json:"group"`
+	// Runner says how the provider carries the recipe out: "" or "ask" (one
+	// message), "agent" (an agent working on the target directory) or
+	// "chain:NAME" (a WrAPI chain). The engine falls back to ask when the
+	// provider cannot run agents or chains.
+	Runner string `json:"runner,omitempty"`
 	// Format hints the file extension of the result (md, 1.md, zsh, …).
 	Format string `json:"format,omitempty"`
 	// Ready is false for recipes whose contract exists but whose engine
@@ -47,8 +78,24 @@ type Recipe struct {
 
 var registry = map[string]Recipe{}
 
-// Register adds or replaces a recipe.
-func Register(r Recipe) { registry[r.Name] = r }
+// Register adds or replaces a recipe. A recipe without a group is Read,
+// or Write when its output is not just an answer.
+func Register(r Recipe) {
+	if r.Group == "" {
+		r.Group = Read
+		if r.Output != Answer && r.Output != "" {
+			r.Group = Write
+		}
+	}
+	registry[r.Name] = r
+}
+
+// ChainName returns the chain of a "chain:NAME" runner.
+func (r Recipe) ChainName() (string, bool) {
+	n, ok := strings.CutPrefix(r.Runner, RunChain)
+	n = strings.TrimSpace(n)
+	return n, ok && n != ""
+}
 
 // Get returns a recipe by name.
 func Get(name string) (Recipe, bool) {

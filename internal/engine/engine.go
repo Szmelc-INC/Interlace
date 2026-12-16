@@ -17,6 +17,7 @@ import (
 
 	"github.com/Szmelc-INC/Interlace/internal/compose"
 	"github.com/Szmelc-INC/Interlace/internal/config"
+	"github.com/Szmelc-INC/Interlace/internal/history"
 	"github.com/Szmelc-INC/Interlace/internal/policy"
 	"github.com/Szmelc-INC/Interlace/internal/provider"
 	"github.com/Szmelc-INC/Interlace/internal/recipe"
@@ -60,6 +61,8 @@ type Engine struct {
 	Skills   *skill.Store
 	Provider provider.Provider
 	Wiki     wiki.Store
+	// History records every executed job; nil turns recording off.
+	History *history.Store
 }
 
 // WikiDir is the default wiki root. Writing there is allowed under every
@@ -79,8 +82,12 @@ func New(c config.Config, cwd string) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Engine{Config: c, Policy: lvl, Skills: skill.Load(c.SkillLayers(cwd)), Provider: p,
-		Wiki: wiki.Open(WikiDir())}, nil
+	e := &Engine{Config: c, Policy: lvl, Skills: skill.Load(c.SkillLayers(cwd)), Provider: p,
+		Wiki: wiki.Open(WikiDir())}
+	if c.History {
+		e.History = history.Open(config.HistoryFile())
+	}
+	return e, nil
 }
 
 // Inspect only detects the target.
@@ -151,8 +158,15 @@ func (e *Engine) Run(ctx context.Context, j Job) (Result, error) {
 	return e.Execute(ctx, pl)
 }
 
-// Execute sends an existing plan.
+// Execute sends an existing plan and records it in the history.
 func (e *Engine) Execute(ctx context.Context, pl Plan) (Result, error) {
+	start := time.Now()
+	res, err := e.execute(ctx, pl)
+	e.record(ctx, res, err, time.Since(start))
+	return res, err
+}
+
+func (e *Engine) execute(ctx context.Context, pl Plan) (Result, error) {
 	if err := policy.Check(e.Policy, pl.Recipe.Needs, "recipe "+pl.Recipe.Name); err != nil {
 		return Result{Plan: pl}, err
 	}
@@ -211,4 +225,37 @@ func (e *Engine) save(pl Plan, a provider.Answer) (wiki.Entry, error) {
 		Slug: wiki.Slug(t), Target: t.Name, Kind: string(t.Kind), Path: t.Path,
 		Recipe: pl.Recipe.Name, Driver: driver, TargetInfo: &t,
 	}, a.Text)
+}
+
+// record appends a finished job to the history. Policy refusals, stubs and
+// cancelled jobs never reached a provider and are not recorded; a failing
+// history file never fails the job.
+func (e *Engine) record(ctx context.Context, res Result, err error, d time.Duration) {
+	var denied *policy.DeniedError
+	if e.History == nil || ctx.Err() != nil || errors.As(err, &denied) || errors.Is(err, ErrNotReady) {
+		return
+	}
+	pl := res.Plan
+	r := history.Record{
+		Recipe: pl.Recipe.Name, Group: string(pl.Recipe.Group), Runner: pl.Recipe.Runner,
+		Input: pl.Job.Input, Target: pl.Target.Name, Kind: string(pl.Target.Kind),
+		Question: pl.Job.Question, Provider: e.Provider.Name(), Driver: first(res.Answer.Driver, res.Answer.Model, pl.Job.Driver),
+		Session: res.Answer.Session, Chars: pl.Prompt.Chars, Elapsed: d, Answer: res.Answer.Text,
+	}
+	if err != nil {
+		r.Error = err.Error()
+	}
+	if res.Saved != nil {
+		r.Saved = res.Saved.File
+	}
+	_, _ = e.History.Append(r)
+}
+
+func first(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
 }
