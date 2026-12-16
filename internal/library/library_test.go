@@ -49,4 +49,8 @@ func TestSources(t *testing.T) {
 	if f := Filter(rs, "TLDR write"); len(f) != 1 || f[0].ID != "tldr" {
 		t.Fatalf("filter: %+v", f)
 	}
+	ranked := Filter([]Item{{Title: "star", Subtitle: "x"}, {Title: "x", Subtitle: "about tar"}, {Title: "tarball"}, {Title: "tar"}}, "tar")
+	if len(ranked) != 4 || ranked[0].Title != "tar" || ranked[1].Title != "tarball" || ranked[2].Title != "star" {
+		t.Fatalf("ranking: %+v", ranked)
+	}
 }
