@@ -1,10 +1,39 @@
 # Interlace
 
+[![CI](https://github.com/Szmelc-INC/Interlace/actions/workflows/ci.yml/badge.svg)](https://github.com/Szmelc-INC/Interlace/actions/workflows/ci.yml)
+[![Go](https://img.shields.io/badge/go-1.26-00ADD8?logo=go)](go.mod)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Universal, modular agentic interface layer: point any AI at anything (a project, a file, a program on PATH) and get help understanding, using, documenting and developing it.
 
 Interlace detects the target, picks matching **skills** (Agent Skills `SKILL.md`, usable in Claude Code, Codex and other harnesses too), composes a compact context within a character budget, and asks the provider. The default provider is [WrAPI](https://github.com/Szmelc-INC/WrAPI) (free web AI chats on localhost); any OpenAI-compatible backend (Ollama, llama.cpp, OpenRouter, …) works too.
 
 > Status: early development. The pipeline, CLI and TUI work; the wiki store, file edits and packaging are next (see `STATUS.md`).
+
+## Install
+
+Arch Linux (builds from the local checkout with vendored modules, no network):
+
+```sh
+git clone git@github.com:Szmelc-INC/Interlace.git && cd Interlace
+makepkg -si
+```
+
+Nix (flake):
+
+```sh
+nix build            # ./result/bin/interlace
+nix run . -- --help
+nix develop          # shell with go and gopls
+```
+
+Go (the repo is private, so skip the public proxy):
+
+```sh
+GOPRIVATE=github.com/Szmelc-INC go install github.com/Szmelc-INC/Interlace/cmd/interlace@latest
+```
+
+Packages ship bash, zsh and fish completions; otherwise generate them with `interlace completion bash|zsh|fish`.
 
 ## Quick start
 

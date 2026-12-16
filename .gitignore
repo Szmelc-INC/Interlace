@@ -6,3 +6,6 @@
 /result
 *.test
 /.claude/
+/pkg/
+/src/
+*.pkg.tar.*
