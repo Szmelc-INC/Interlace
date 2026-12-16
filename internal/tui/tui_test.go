@@ -72,13 +72,11 @@ func TestLibraryView(t *testing.T) {
 		t.Fatalf("preview not loaded: %q", m.lib.doc.Markdown)
 	}
 
-	// Next source (wiki is empty), then recipes, filtered by typing.
-	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRight})
-	drain(t, m, cmd)
-	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRight})
-	drain(t, m, cmd)
-	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRight})
-	drain(t, m, cmd)
+	// Walk the sources to recipes, then filter by typing.
+	for i := 0; i < len(m.lib.sources) && m.lib.sources[m.lib.src].ID() != "recipes"; i++ {
+		_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyRight})
+		drain(t, m, cmd)
+	}
 	if m.lib.sources[m.lib.src].ID() != "recipes" {
 		t.Fatalf("source: %s", m.lib.sources[m.lib.src].ID())
 	}

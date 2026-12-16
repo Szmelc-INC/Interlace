@@ -245,22 +245,55 @@ func first(vals ...string) string {
 }
 
 // Filter keeps items whose title, subtitle or tag contains every word of q
-// (case-insensitive), in their order.
+// (case-insensitive). Items whose title is the query come first, then
+// titles that start with it, then titles that contain it, then the rest;
+// each group keeps the source order.
 func Filter(items []Item, q string) []Item {
 	words := strings.Fields(strings.ToLower(q))
 	if len(words) == 0 {
 		return items
 	}
-	var out []Item
+	whole := strings.Join(words, " ")
+	var groups [4][]Item
 outer:
 	for _, it := range items {
-		hay := strings.ToLower(it.Title + " " + it.Subtitle + " " + it.Tag)
+		title := strings.ToLower(it.Title)
+		hay := title + " " + strings.ToLower(it.Subtitle+" "+it.Tag)
 		for _, w := range words {
 			if !strings.Contains(hay, w) {
 				continue outer
 			}
 		}
-		out = append(out, it)
+		rank := 3
+		switch {
+		case title == whole:
+			rank = 0
+		case strings.HasPrefix(title, whole):
+			rank = 1
+		case strings.Contains(title, whole):
+			rank = 2
+		}
+		groups[rank] = append(groups[rank], it)
+	}
+	out := groups[0]
+	for _, g := range groups[1:] {
+		out = append(out, g...)
 	}
 	return out
+}
+
+type widthKey struct{}
+
+// WithWidth tells sources how wide the reader is (for man pages and other
+// pre-formatted text).
+func WithWidth(ctx context.Context, cols int) context.Context {
+	return context.WithValue(ctx, widthKey{}, cols)
+}
+
+// Width returns the width set by WithWidth, or def.
+func Width(ctx context.Context, def int) int {
+	if w, ok := ctx.Value(widthKey{}).(int); ok && w > 0 {
+		return w
+	}
+	return def
 }

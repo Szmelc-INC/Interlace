@@ -118,8 +118,10 @@ func (m *model) loadDoc() tea.Cmd {
 		return nil
 	}
 	m.lib.docID = id
+	// Code blocks get a margin of 2 on each side in the preview.
+	width := m.lib.pv.Width - 6
 	return func() tea.Msg {
-		ctx, cancel := context.WithCancel(m.ctx)
+		ctx, cancel := context.WithCancel(library.WithWidth(m.ctx, width))
 		defer cancel()
 		d, err := s.Get(ctx, id)
 		return docMsg{id, d, err}

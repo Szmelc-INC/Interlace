@@ -19,7 +19,7 @@ Command groups (frozen in slice 1):
 | 3 ✓ | `edit` via `wrapi agent` (policy read → `-read-only -no-run`, write → `-no-run`, exec → run, full → `-net`) | 2 | internal/recipe/builtin.go, internal/engine | dry/fake test; live edit on a scratch dir |
 | 4 ✓ | TUI view registry: Chat, Library, History, Runs, Settings; `library.Source` (List/Get) over wiki, history, skills, recipes | 1 | internal/tui/, internal/library/ | TUI opens, tabs switch, preview renders |
 | 5 | TUI Runs: start chain/agent, stream events, `log -f`, stop/resume | 2, 4 | internal/tui/runs.go | streams a fake run |
-| 6 | Library sources: system `man`, tldr cache/client, WrAPI chains, prompts, agent runs, WrAPI history (`--run interlace`), drivers | 2, 4 | internal/library/ | each source lists + previews |
+| 6 ✓ | Library sources: system `man`, tldr cache/client, WrAPI chains, prompts, agent runs, WrAPI history (`--run interlace`), drivers | 2, 4 | internal/library/ | each source lists + previews |
 | 7 | i18n catalogs: `pl` pack, all CLI/TUI strings through `T`, `interlace locales`, `answer_language` in the role | 1 | internal/i18n/locales/, internal/compose | `INTERLACE_LANG=pl interlace --help` is Polish |
 | 8 | Configurability: keymap, layout, theme presets, `config get/set/edit/init`, TUI Settings editing | 4 | internal/config, internal/tui | rebinding a key works |
 | 9 | UX polish: multiline input, input history (↑), fuzzy filter, toasts, OSC52 copy, save/export, help from keymap, empty states, onboarding | 4, 8 | internal/tui | manual run |
