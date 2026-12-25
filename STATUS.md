@@ -1,5 +1,5 @@
 progress: 8/11 (11 packaging part done)
-last_touched: packaging/arch/PKGBUILD, .github/workflows/ci.yml, .github/workflows/release.yml, .gitignore, cmd/interlace/main.go, internal/cli/info.go, internal/config/config.go, internal/config/edit.go, internal/config/edit_test.go, internal/provider/wrapicli.go, internal/i18n/locales/pl.json, README.md, ROADMAP.md, STATUS.md
+last_touched: packaging/arch/PKGBUILD, internal/library/system_test.go, .github/workflows/ci.yml, .github/workflows/release.yml, .gitignore, cmd/interlace/main.go, internal/cli/info.go, internal/config/config.go, internal/config/edit.go, internal/config/edit_test.go, internal/provider/wrapicli.go, internal/i18n/locales/pl.json, README.md, ROADMAP.md, STATUS.md
 
 ## DONE
 - Slices 1–8.

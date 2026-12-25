@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -37,7 +38,13 @@ func TestTldrSource(t *testing.T) {
 	}
 	write("pages/common/tar.md", "# tar\n\n> Archiving utility.\n\n- Create:\n\n`tar cf {{a.tar}} {{dir}}`\n")
 	write("pages/common/rsync.md", "# rsync\n\n> Transfer files.\n")
-	write("pages/linux/apt.md", "# apt\n\n> Debian packages.\n")
+	// Pages of the running system's platform are listed, not of others.
+	plat := map[string]string{"darwin": "osx"}[runtime.GOOS]
+	if plat == "" {
+		plat = runtime.GOOS
+	}
+	write("pages/"+plat+"/apt.md", "# apt\n\n> Debian packages.\n")
+	write("pages/sunos/zzz.md", "# zzz\n\n> Elsewhere.\n")
 	write("pages.pl/common/tar.md", "# tar\n\n> Narzędzie do archiwizacji.\n")
 	write("pages.pl/linux/.keep", "")
 	t.Setenv("TLDR_CACHE_DIR", dir)
