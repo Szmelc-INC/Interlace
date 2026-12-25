@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -114,7 +115,7 @@ func TestSetKeepsSecretsOut(t *testing.T) {
 	if strings.Contains(string(data), "s3cret") {
 		t.Fatalf("token leaked into the file:\n%s", data)
 	}
-	if fi, _ := os.Stat(user); fi.Mode().Perm() != 0o600 {
+	if fi, _ := os.Stat(user); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Fatalf("mode %v", fi.Mode().Perm())
 	}
 	if v, _ := Get(Default(), "keys.view.chat"); v == nil {

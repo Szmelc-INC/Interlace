@@ -25,7 +25,7 @@ Command groups (frozen in slice 1):
 | 8 ✓ | Configurability: keymap, layout, theme presets, `config get/set/edit/init`, TUI Settings editing | 4 | internal/config, internal/tui | rebinding a key works |
 | 9 | UX polish: translate flag usages (cobra), `interlace locales template` (keys for a new pack), multiline input, input history (↑), fuzzy filter, toasts, OSC52 copy, save/export, help from keymap, empty states, onboarding | 4, 8 | internal/tui | manual run |
 | 10 | MCP stdio front end + `skills export` to harness dirs | 2 | internal/mcp, internal/cli | MCP initialize/tools/list round trip |
-| 11 | Docs/packaging: README, man page, completions, PKGBUILD/flake bump | all | README.md, PKGBUILD, flake.nix | build + `makepkg --verifysource` |
+| 11 ◐ | Docs/packaging: README, man page, completions, PKGBUILD/flake bump. Done: public repo, SAUR `packaging/arch/PKGBUILD` (version from `v*` tags), Szmelc Core catalog + release `.exe` (Windows), Windows CI job; left: man page | all | README.md, packaging/arch/PKGBUILD, flake.nix | build + `makepkg --verifysource` |
 
 Bulk/mechanical leaves (catalog translation, tldr/man drafts for the wiki)
 go to WrAPI (`wrapi chain`, `wrapi_batch`) and are verified before use.

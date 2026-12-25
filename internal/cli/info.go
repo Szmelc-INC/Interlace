@@ -364,9 +364,9 @@ func (a *app) versionCmd() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if a.json {
-				return a.printJSON(map[string]string{"version": a.version, "go": runtime.Version()})
+				return a.printJSON(map[string]string{"version": a.version, "go": runtime.Version(), "os": runtime.GOOS, "arch": runtime.GOARCH})
 			}
-			fmt.Println("interlace", a.version)
+			fmt.Printf("interlace %s (%s/%s, %s)\n", a.version, runtime.GOOS, runtime.GOARCH, runtime.Version())
 			return nil
 		},
 	}

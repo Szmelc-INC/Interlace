@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
@@ -377,8 +378,8 @@ func write(file string, m map[string]any) error {
 	return os.Rename(f.Name(), file)
 }
 
-// EditorCommand opens file in $VISUAL, then $EDITOR, then vi; the value
-// is split on spaces ("code -w").
+// EditorCommand opens file in $VISUAL, then $EDITOR, then vi (notepad on
+// Windows); the value is split on spaces ("code -w").
 func EditorCommand(file string) *exec.Cmd {
 	ed := os.Getenv("VISUAL")
 	if ed == "" {
@@ -387,6 +388,9 @@ func EditorCommand(file string) *exec.Cmd {
 	f := strings.Fields(ed)
 	if len(f) == 0 {
 		f = []string{"vi"}
+		if runtime.GOOS == "windows" {
+			f = []string{"notepad"}
+		}
 	}
 	c := exec.Command(f[0], append(f[1:], file)...)
 	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr

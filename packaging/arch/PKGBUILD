@@ -1,7 +1,7 @@
-# Maintainer: silverx <silverx@localhost>
-# Arch package for Interlace. Builds from the local checkout ($startdir)
-# with the vendored Go modules: no network and no GitHub auth needed.
-# Usage: makepkg -si   (run from the repository root)
+# Maintainer: Sernik <https://github.com/serainox420>
+# Arch package for Interlace, published by SAUR (https://szmelc-inc.github.io/SAUR).
+# Version: the last v* tag (see the SAUR README, "Names and versions").
+# Local build: makepkg -si   (from this directory)
 
 pkgname=interlace
 pkgver=0.1.0
@@ -10,26 +10,27 @@ pkgdesc='Universal, modular agentic interface layer: point any AI at a project, 
 arch=('x86_64' 'aarch64')
 url='https://github.com/Szmelc-INC/Interlace'
 license=('MIT')
-makedepends=('go')
+makedepends=('go' 'git')
 optdepends=(
   'wrapi: default provider (free web AI chats on localhost)'
   'man-db: read programs on PATH via their man page'
+  'tealdeer: tldr pages in the Library'
 )
 options=('!debug')
-source=()
-sha256sums=()
+source=("$pkgname::git+$url.git")
+sha256sums=('SKIP')
 
-prepare() {
-  # The repo is private, so copy the checkout instead of cloning it.
-  rm -rf "$srcdir/$pkgname"
-  mkdir -p "$srcdir/$pkgname"
-  cp -a "$startdir"/{cmd,internal,vendor,go.mod,go.sum,LICENSE,README.md} "$srcdir/$pkgname/"
+pkgver() {
+  cd "$pkgname"   # the checkout
+  git describe --long --tags --abbrev=7 --match 'v[0-9]*' |
+    sed -E 's/^v//; s/-([0-9]+)-g([0-9a-f]+)$/.r\1.\2/; s/\.r0\.[0-9a-f]+$//; s/-//g'
 }
 
 build() {
   cd "$pkgname"
   export CGO_ENABLED=0
-  go build -mod=vendor -trimpath -ldflags "-s -w -X main.version=$pkgver" -o interlace ./cmd/interlace
+  # Dependencies are vendored: no network needed past the clone.
+  go build -mod=vendor -trimpath -buildvcs=false -ldflags "-s -w -X main.version=$pkgver" -o interlace ./cmd/interlace
 }
 
 check() {
