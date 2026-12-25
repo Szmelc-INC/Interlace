@@ -26,3 +26,30 @@ jobs:
         run: go test ./...
       - name: build
         run: go build -mod=vendor ./cmd/interlace
+      - name: cross-build (every system Szmelc Core runs on)
+        run: |
+          for t in linux/arm64 darwin/amd64 darwin/arm64 freebsd/amd64 windows/amd64 windows/arm64; do
+            echo "== $t"
+            CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -mod=vendor -o /dev/null ./cmd/interlace
+          done
+          GOOS=windows go vet ./...
+
+  # The release .exe files are cross-built on Linux; this runs them for real.
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: test
+        run: go test ./...
+      - name: smoke
+        shell: pwsh
+        run: |
+          go build -mod=vendor -o interlace.exe ./cmd/interlace
+          ./interlace.exe version
+          ./interlace.exe --help
+          ./interlace.exe env
+          ./interlace.exe completion powershell | Out-Null
+          ./interlace.exe --provider dry explain .

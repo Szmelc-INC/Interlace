@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -97,18 +98,26 @@ func Default() Config {
 	}
 }
 
-// Dir is the user config directory.
+// Dir is the user config directory: $XDG_CONFIG_HOME/interlace, else
+// ~/.config/interlace, on Windows %AppData%\interlace.
 func Dir() string {
 	if d := os.Getenv("XDG_CONFIG_HOME"); d != "" {
+		return filepath.Join(d, "interlace")
+	}
+	if d, err := os.UserConfigDir(); err == nil && runtime.GOOS == "windows" {
 		return filepath.Join(d, "interlace")
 	}
 	h, _ := os.UserHomeDir()
 	return filepath.Join(h, ".config", "interlace")
 }
 
-// DataDir is the user data directory (wiki, caches).
+// DataDir is the user data directory (wiki, history): $XDG_DATA_HOME/interlace,
+// else ~/.local/share/interlace, on Windows %LocalAppData%\interlace.
 func DataDir() string {
 	if d := os.Getenv("XDG_DATA_HOME"); d != "" {
+		return filepath.Join(d, "interlace")
+	}
+	if d := os.Getenv("LOCALAPPDATA"); d != "" && runtime.GOOS == "windows" {
 		return filepath.Join(d, "interlace")
 	}
 	h, _ := os.UserHomeDir()
@@ -247,8 +256,8 @@ var EnvVars = []EnvVar{
 	{"INTERLACE_ANSWER_LANG", "answer_language", "language of AI answers (Polish, pl, auto = UI language)", str(func(c *Config) *string { return &c.AnswerLanguage })},
 	{"INTERLACE_WRAPI_BIN", "wrapi_bin", "wrapi program for chains, agents and prompts", str(func(c *Config) *string { return &c.WrAPIBin })},
 	{"NO_COLOR", "", "disable colors when set", nil},
-	{"XDG_CONFIG_HOME", "", "config root (default ~/.config)", nil},
-	{"XDG_DATA_HOME", "", "data root: wiki, history (default ~/.local/share)", nil},
+	{"XDG_CONFIG_HOME", "", "config root (default ~/.config, on Windows %AppData%)", nil},
+	{"XDG_DATA_HOME", "", "data root: wiki, history (default ~/.local/share, on Windows %LocalAppData%)", nil},
 }
 
 func (c *Config) env() {

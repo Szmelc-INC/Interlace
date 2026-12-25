@@ -2,38 +2,64 @@
 
 [![CI](https://github.com/Szmelc-INC/Interlace/actions/workflows/ci.yml/badge.svg)](https://github.com/Szmelc-INC/Interlace/actions/workflows/ci.yml)
 [![Go](https://img.shields.io/badge/go-1.26-00ADD8?logo=go)](go.mod)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![SAUR](https://img.shields.io/badge/SAUR-interlace-105c5c?logo=archlinux&logoColor=white)](https://szmelc-inc.github.io/SAUR)
+[![Windows](https://img.shields.io/badge/Windows-.exe-105c5c)](https://github.com/Szmelc-INC/Interlace/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-c0c0c0.svg)](LICENSE)
 
 Universal, modular agentic interface layer: point any AI at anything (a project, a file, a program on PATH) and get help understanding, using, documenting and developing it.
 
 Interlace detects the target, picks matching **skills** (Agent Skills `SKILL.md`, usable in Claude Code, Codex and other harnesses too), composes a compact context within a character budget, and asks the provider. The default provider is [WrAPI](https://github.com/Szmelc-INC/WrAPI) (free web AI chats on localhost); any OpenAI-compatible backend (Ollama, llama.cpp, OpenRouter, …) works too.
 
-> Status: early development. Pipeline, CLI, TUI, local wiki and packaging work; file edits (policy `write`) and an MCP front end are next (see `STATUS.md`).
+> Status: early development. Pipeline, CLI, TUI, local wiki, agents/chains and packaging work on Linux, macOS, FreeBSD and Windows; an MCP front end is next (see `STATUS.md`).
 
 ## Install
 
-Arch Linux (builds from the local checkout with vendored modules, no network):
+Arch Linux, from [SAUR](https://szmelc-inc.github.io/SAUR) (signed, `pacman -Syu` keeps it fresh):
 
 ```sh
-git clone git@github.com:Szmelc-INC/Interlace.git && cd Interlace
-makepkg -si
+curl -fsSL https://szmelc-inc.github.io/SAUR/add | sudo bash   # once: adds [saur]
+sudo pacman -S interlace
 ```
+
+Windows, macOS, FreeBSD or any Linux, with [Szmelc Core](https://github.com/Szmelc-INC/szmelc-core) (`szmelc update` keeps it fresh):
+
+```powershell
+irm https://szmelc-inc.github.io/szmelc-core/get.ps1 | iex     # Windows, PowerShell
+szmelc install interlace
+```
+
+```sh
+eval "$(curl -fsSL https://szmelc-inc.github.io/szmelc-core/get)"  # Linux, macOS, FreeBSD
+szmelc install interlace
+```
+
+Or take a ready binary from the [latest release](https://github.com/Szmelc-INC/Interlace/releases/latest): `interlace_windows_amd64.exe` / `_arm64.exe`, `interlace_<os>_<arch>.gz` for the rest, checked by `SHA256SUMS`.
 
 Nix (flake):
 
 ```sh
-nix build            # ./result/bin/interlace
-nix run . -- --help
+nix run github:Szmelc-INC/Interlace -- --help
+nix build            # in a checkout: ./result/bin/interlace
 nix develop          # shell with go and gopls
 ```
 
-Go (the repo is private, so skip the public proxy):
+Go:
 
 ```sh
-GOPRIVATE=github.com/Szmelc-INC go install github.com/Szmelc-INC/Interlace/cmd/interlace@latest
+go install github.com/Szmelc-INC/Interlace/cmd/interlace@latest
 ```
 
-Packages ship bash, zsh and fish completions; otherwise generate them with `interlace completion bash|zsh|fish`.
+From a checkout: `cd packaging/arch && makepkg -si` (Arch), or `go build ./cmd/interlace`.
+
+### Windows notes
+
+- Config lives in `%AppData%\interlace`, the wiki and history in `%LocalAppData%\interlace` (`XDG_CONFIG_HOME` / `XDG_DATA_HOME` still win when set).
+- `interlace config edit` opens `$VISUAL`, `$EDITOR` or Notepad.
+- The `man` and `tldr` Library sources appear when those programs (or a tldr cache) exist; everything else works the same.
+- Completions: `interlace completion powershell | Out-String | Invoke-Expression` (add it to `$PROFILE` to keep it).
+- Stopping an agent or chain ends `wrapi` at once (Windows has no Ctrl-C for another process), so `resume` may lose the last step.
+
+Packages ship bash, zsh and fish completions; otherwise generate them with `interlace completion bash|zsh|fish|powershell`.
 
 ## Quick start
 

@@ -11,9 +11,9 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -201,10 +201,16 @@ func (w *WrAPI) cliText(ctx context.Context, args ...string) (string, error) {
 
 // command prepares wrapi for the configured server. Cancelling ctx sends
 // SIGINT so wrapi can store the run for `resume`; it is killed only if it
-// has not ended 10 s later.
+// has not ended 10 s later. Windows has no SIGINT for another process, so
+// there it is killed at once instead of after the 10 s wait.
 func (w *WrAPI) command(ctx context.Context, args []string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, first(w.s.Bin, "wrapi"), args...)
-	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGINT) }
+	cmd.Cancel = func() error {
+		if runtime.GOOS == "windows" {
+			return cmd.Process.Kill()
+		}
+		return cmd.Process.Signal(os.Interrupt)
+	}
 	cmd.WaitDelay = 10 * time.Second
 	cmd.Env = append(os.Environ(), "NO_COLOR=1", "WRAPI_ADDR="+hostPort(w.s.URL))
 	if w.s.Token != "" {
