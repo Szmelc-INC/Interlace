@@ -1,4 +1,4 @@
-# Maintainer: Sernik <https://github.com/serainox420>
+# Maintainer: Sernik <https://github.com/sernik77>
 # Arch package for Interlace, published by SAUR (https://szmelc-inc.github.io/SAUR).
 # Version: the last v* tag (see the SAUR README, "Names and versions").
 # Local build: makepkg -si   (from this directory)
