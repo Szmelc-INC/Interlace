@@ -137,6 +137,23 @@ New recipes, detectors and providers register themselves; the CLI generates a co
   "locale": "pl", "history": true, "wrapi_bin": "wrapi" }
 ```
 
+### Other Szmelc providers
+
+`provider: "openai"` speaks to any OpenAI-compatible endpoint — the rest of the Szmelc stack included. The
+[szmelc-router](https://github.com/Szmelc-INC/szmelc-router) (`szmelc router start`, port 8788) fronts
+45 sources behind one URL, and WRAPI itself also serves the OpenAI format with its drivers, `auto`, `pool`
+and chain models as model ids:
+
+```json
+{ "provider": "openai", "url": "http://127.0.0.1:8788/v1", "model": "wrapi/auto" }
+```
+
+```sh
+interlace ask . "how is this built?" --provider openai --url http://127.0.0.1:8787/v1 --model pool
+```
+
+The native `wrapi` provider stays the default: only it brings Interlace's agents, chains and run resume.
+
 `interlace env` lists every environment variable with its config key and current value.
 
 Edit without opening the file: `interlace config init` writes a starting file, `config get KEY` prints one effective value, `config set KEY VALUE` / `config unset KEY` change the file (`--project` for `.interlace/config.json`), `config edit` opens `$VISUAL`/`$EDITOR` and checks the result, `config keys` lists every key (shell completion knows them too). `set` writes only the file itself, never values from the environment, and refuses unknown keys, wrong types and user-only keys in a project file.
