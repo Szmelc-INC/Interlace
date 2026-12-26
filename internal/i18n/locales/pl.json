@@ -1,6 +1,6 @@
 {
   ":set KEY VALUE · :unset KEY · :edit · %s chat": ":set KLUCZ WARTOŚĆ · :unset KLUCZ · :edit · %s czat",
-  "AI provider (wrapi, openai, dry)": "dostawca AI (wrapi, openai, dry)",
+  "AI provider (wrapi, szmelc-router, openai, ollama, dry)": "dostawca AI (wrapi, szmelc-router, openai, ollama, dry)",
   "Additional Commands:": "Dodatkowe polecenia:",
   "Additional help topics:": "Dodatkowe tematy pomocy:",
   "Aliases:": "Aliasy:",
