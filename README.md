@@ -144,6 +144,15 @@ New recipes, detectors and providers register themselves; the CLI generates a co
 45 sources behind one URL, and WRAPI itself also serves the OpenAI format with its drivers, `auto`, `pool`
 and chain models as model ids:
 
+`provider: "szmelc-router"` (alias `router`) is that endpoint with the Szmelc stack's shared contract built in:
+`$SZMELC_ROUTER_URL` (default `http://127.0.0.1:8788`, `/v1` added), `$SZMELC_ROUTER_KEY` and
+`$SZMELC_ROUTER_MODEL` (default `auto`; `wrapi/auto` or `wrapi/<driver>` = WRAPI's web chats inside the router).
+`eval "$(szmelc-router env)"` sets them.
+
+```sh
+interlace ask . "how is this built?" --provider szmelc-router --model wrapi/auto
+```
+
 ```json
 { "provider": "openai", "url": "http://127.0.0.1:8788/v1", "model": "wrapi/auto" }
 ```

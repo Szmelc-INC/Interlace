@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 )
@@ -18,14 +19,48 @@ func init() {
 		}
 		return newOpenAI(s)
 	})
+	// szmelc-router: the one endpoint of the Szmelc stack (API sources and
+	// WrAPI's web chats as wrapi/<driver>). Contract: SZMELC_ROUTER_URL (no
+	// /v1, default :8788), SZMELC_ROUTER_KEY, SZMELC_ROUTER_MODEL (auto).
+	Register("szmelc-router", newRouter)
+	Register("router", newRouter)
+}
+
+// DefaultRouterURL is szmelc-router's address (8787 is WrAPI's).
+const DefaultRouterURL = "http://127.0.0.1:8788"
+
+func newRouter(s Settings) (Provider, error) {
+	if s.URL == "" {
+		base := strings.TrimSpace(os.Getenv("SZMELC_ROUTER_URL"))
+		if base == "" {
+			base = DefaultRouterURL
+		}
+		s.URL = strings.TrimSuffix(strings.TrimSuffix(base, "/"), "/v1") + "/v1"
+	}
+	if s.Token == "" {
+		s.Token = strings.TrimSpace(os.Getenv("SZMELC_ROUTER_KEY"))
+	}
+	if s.Model == "" && s.Driver == "" {
+		s.Model = strings.TrimSpace(os.Getenv("SZMELC_ROUTER_MODEL"))
+		if s.Model == "" {
+			s.Model = "auto"
+		}
+	}
+	p, err := newOpenAI(s)
+	if err != nil {
+		return nil, err
+	}
+	p.(*OpenAI).name = "szmelc-router"
+	return p, nil
 }
 
 // OpenAI talks to any OpenAI-compatible /chat/completions endpoint
 // (OpenAI, OpenRouter, Ollama, llama.cpp, LM Studio, WrAPI's /v1, …).
 // Settings.URL is the base that ends in /v1.
 type OpenAI struct {
-	s Settings
-	c *http.Client
+	s    Settings
+	c    *http.Client
+	name string
 }
 
 func newOpenAI(s Settings) (Provider, error) {
@@ -36,7 +71,12 @@ func newOpenAI(s Settings) (Provider, error) {
 }
 
 // Name implements Provider.
-func (o *OpenAI) Name() string { return "openai" }
+func (o *OpenAI) Name() string {
+	if o.name != "" {
+		return o.name
+	}
+	return "openai"
+}
 
 type chatMessage struct {
 	Role    string `json:"role"`

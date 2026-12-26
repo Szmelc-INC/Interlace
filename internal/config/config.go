@@ -236,7 +236,7 @@ func posInt(dst func(*Config) *int) func(*Config, string) {
 
 // EnvVars lists the variables in the order they are documented.
 var EnvVars = []EnvVar{
-	{"INTERLACE_PROVIDER", "provider", "AI provider (wrapi, openai, dry)", str(func(c *Config) *string { return &c.Provider })},
+	{"INTERLACE_PROVIDER", "provider", "AI provider (wrapi, szmelc-router, openai, ollama, dry)", str(func(c *Config) *string { return &c.Provider })},
 	{"INTERLACE_URL", "url", "provider base URL", str(func(c *Config) *string { return &c.URL })},
 	{"INTERLACE_TOKEN", "token", "provider API token", str(func(c *Config) *string { return &c.Token })},
 	{"INTERLACE_DRIVER", "driver", "WrAPI driver (site) or pool", str(func(c *Config) *string { return &c.Driver })},

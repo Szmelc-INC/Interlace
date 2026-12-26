@@ -131,3 +131,43 @@ func TestWrAPILimits(t *testing.T) {
 		t.Fatalf("want TooLongError 8588/8192, got %#v", err)
 	}
 }
+
+func TestRouterProviderEnvContract(t *testing.T) {
+	var model, auth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/chat/completions" {
+			t.Errorf("path %s", r.URL.Path)
+		}
+		auth = r.Header.Get("Authorization")
+		var body struct {
+			Model string `json:"model"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		model = body.Model
+		_, _ = w.Write([]byte(`{"model":"auto","choices":[{"message":{"role":"assistant","content":"ok"}}]}`))
+	}))
+	defer srv.Close()
+	t.Setenv("SZMELC_ROUTER_URL", srv.URL) // without /v1, as `szmelc-router env` prints it
+	t.Setenv("SZMELC_ROUTER_KEY", "k1")
+	t.Setenv("SZMELC_ROUTER_MODEL", "")
+	for _, name := range []string{"szmelc-router", "router"} {
+		p, err := New(name, Settings{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Name() != "szmelc-router" {
+			t.Fatalf("name %q", p.Name())
+		}
+		if _, err := p.Ask(context.Background(), Request{Prompt: "q"}); err != nil {
+			t.Fatal(err)
+		}
+		if model != "auto" || !strings.Contains(auth, "k1") {
+			t.Fatalf("model %q auth %q", model, auth)
+		}
+	}
+	t.Setenv("SZMELC_ROUTER_URL", "")
+	p, _ := New("szmelc-router", Settings{})
+	if u := p.(*OpenAI).s.URL; u != DefaultRouterURL+"/v1" {
+		t.Fatalf("default url %q", u)
+	}
+}
