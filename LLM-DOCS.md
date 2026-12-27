@@ -16,7 +16,7 @@ Compact reference for agents (and people) on how Interlace reads existing docume
 | `interlace doc NAME --raw` / `-o FILE` | Markdown as is (no rendering) / into a file |
 
 - Several words are joined with `-` (`doc git commit` → `git-commit`), except for `-s archwiki`, which keeps page titles with spaces.
-- Man sections: `doc "ls(1)"` or `doc 1 ls`.
+- Man sections: `doc "ls(1)"` or `doc 1 ls` ask the man reader only. All variables also show in `interlace env`.
 - Exit code 1 and `no documentation found` when no reader has the page; reader failures (timeouts) are warnings on stderr.
 - TUI (f3 Library): each reader is a source in the sidebar. Type a name: the last row `?` looks it up by name, even if the list does not hold it. Online readers fetch only after enter.
 

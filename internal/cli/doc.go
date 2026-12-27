@@ -56,6 +56,9 @@ with "-" (git commit → git-commit). Man sections: "ls(1)" or "1 ls".`,
 				return a.printReaders(srcs)
 			}
 			name := docName(args, only)
+			if len(only) == 0 && strings.HasSuffix(name, ")") {
+				only = []string{"man"} // a man section was asked for
+			}
 			ctx := library.WithWidth(cmd.Context(), min(100, max(40, ui.Width(os.Stdout)-4)))
 			hits, errs := library.Lookup(ctx, srcs, name, library.LookupOptions{Only: only, Online: online})
 			est := a.styles(os.Stderr)
@@ -192,18 +195,18 @@ func completeReaders(*cobra.Command, []string, string) ([]string, cobra.ShellCom
 
 // completeDocNames offers the tldr page names (a fast directory read);
 // man and info names are too many and too slow to list on every TAB.
-func completeDocNames(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
-	if len(args) > 0 {
+func completeDocNames(_ *cobra.Command, args []string, prefix string) ([]string, cobra.ShellCompDirective) {
+	dir := library.TldrDir()
+	if len(args) > 0 || dir == "" {
 		return nil, cobra.ShellCompDirectiveNoFileComp
 	}
-	dir := library.TldrDir()
 	var out []string
 	seen := map[string]bool{}
 	for _, p := range []string{"common", "linux", "osx", "windows"} {
 		ents, _ := os.ReadDir(dir + string(os.PathSeparator) + p)
 		for _, e := range ents {
 			n, ok := strings.CutSuffix(e.Name(), ".md")
-			if ok && !seen[n] && dir != "" {
+			if ok && !seen[n] && strings.HasPrefix(n, prefix) {
 				seen[n] = true
 				out = append(out, n)
 			}

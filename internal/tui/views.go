@@ -261,7 +261,7 @@ func (m *model) libKey(k tea.KeyMsg) (tea.Cmd, bool) {
 			return nil, false
 		}
 		if m.lib.cur < len(m.lib.items) {
-			if id := m.lib.items[m.lib.cur].ID; library.IsLookup(id) && m.lib.fetch != id {
+			if id := m.lib.items[m.lib.cur].ID; library.IsLookup(id) && library.IsRemote(m.lib.sources[m.lib.src]) && m.lib.fetch != id {
 				m.lib.fetch, m.lib.docID = id, ""
 				return m.loadDoc(), true
 			}
