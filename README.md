@@ -83,10 +83,11 @@ wrapi start                                   # WrAPI on 127.0.0.1:8787
 ./interlace explain . --runner chain:council --role reviewer  # any recipe via ask, agent or chain:NAME
 ./interlace prompts                           # WrAPI prompts for --role/--context/--system
 ./interlace env                               # every INTERLACE_* variable and its value
+./interlace integrations                      # state of wrapi, szmelc-router, agentic, szmelc, szmelc-code (read-only)
 ./interlace                                   # TUI
 ```
 
-The TUI has three views: **Chat** (f2) asks about the target, **Library** (f3) browses history, wiki pages, system man pages, tldr pages (local cache, `pages.<lang>` for the UI language), info manuals, cheat.sh, the Arch wiki (typing a name adds a `?` row that looks it up; online readers fetch on enter), skills, recipes, WrAPI chains, prompts, runs (ctrl+x stop, ctrl+r resume, live refresh) and WrAPI history (type to filter, exact names first, ←→ switch source, enter opens, ctrl+o takes an item back to the chat to ask again), **Settings** (f4) shows the key bindings, configuration, environment and language and changes them with `:set KEY VALUE`, `:unset KEY`, `:edit`. In Chat, `:agent TASK` lets an agent work on the target with its steps streamed; `:runner ask|agent|chain:NAME`, `:role`, `:context`, `:system` steer WrAPI, and `:policy write` raises the permission for the session (shown in red in the top bar). `:` commands and the palette (tab) work everywhere; f1 lists the keys.
+The TUI has three views: **Chat** (f2) asks about the target, **Library** (f3) browses history, wiki pages, system man pages, tldr pages (local cache, `pages.<lang>` for the UI language), info manuals, cheat.sh, the Arch wiki (typing a name adds a `?` row that looks it up; online readers fetch on enter), skills, recipes, WrAPI chains, prompts, runs (ctrl+x stop, ctrl+r resume, live refresh) and WrAPI history (type to filter, exact names first, ←→ switch source, enter opens, ctrl+o takes an item back to the chat to ask again), **Settings** (f4) shows the key bindings, configuration, environment and language and changes them with `:set KEY VALUE`, `:unset KEY`, `:edit`. In Chat, `:agent TASK` lets an agent work on the target with its steps streamed; `:runner ask|agent|chain:NAME`, `:role`, `:context`, `:system` steer WrAPI, and `:policy write` raises the permission for the session (shown in red in the top bar); `:integrations` shows the state of the other Szmelc tools ([docs/integrations.md](docs/integrations.md)). `:` commands and the palette (tab) work everywhere; f1 lists the keys.
 
 ## Command groups
 
@@ -96,7 +97,7 @@ The TUI has three views: **Chat** (f2) asks about the target, **Library** (f3) b
 |---|---|---|
 | **read** | input-reading: reads and processes | ask, explain, use, guide, develop, doc, inspect, compose, skills, recipes, pages, history, prompts |
 | **write** | output-writing: produces or stores | readme, man, tldr, skill, completions, wiki, edit |
-| **exec** | managing-execution: runs and manages | agent, chain, drivers, config, env, locales, tui, version, completion |
+| **exec** | managing-execution: runs and manages | agent, chain, drivers, integrations, config, env, locales, tui, version, completion |
 
 Recipes carry their group (`recipe.Group`) and a runner: `ask` (one message), `agent` (`wrapi agent` works on the target directory) or `chain:NAME` (`wrapi chain run`). `--runner` overrides it for any recipe; a provider without agents or chains falls back to ask with a note. The policy decides what an agent may do:
 
