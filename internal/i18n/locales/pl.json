@@ -95,7 +95,7 @@
   "Write a tldr-pages entry": "Napisz wpis tldr-pages",
   "Write a zsh completion script": "Utwórz skrypt uzupełniania poleceń dla zsh",
   "Write an Agent Skill (SKILL.md) that teaches agents the target": "Napisz Agent Skill (SKILL.md), który uczy agentów obsługi celu",
-  "also :recipes :help :q": "także :recipes :help :q",
+  "also :recipes :integrations :help :q": "także :recipes :integrations :help :q",
   "an agent works on the target (events stream here)": "agent pracuje na celu (strumień zdarzeń tutaj)",
   "ask anything about the target · : for commands · %s help": "pytaj o cokolwiek dotyczącego celu · : polecenia · %s pomoc",
   "ask, agent or chain:NAME (empty = the recipe's own)": "ask, agent lub chain:NAME (puste = ten z przepisu)",
@@ -189,5 +189,9 @@
   "no documentation found for %q (or ask the AI: interlace explain %s)": "brak dokumentacji dla %q (albo zapytaj AI: interlace explain %s)",
   "from %s; also in: %s (--all, or -s %s)": "z %s; jest też w: %s (--all albo -s %s)",
   "enter: look %q up online (%s)": "enter: wyszukaj %q online (%s)",
-  "no tldr page cache: install tealdeer and run tldr --update (lookup by name still fetches pages)": "brak pamięci stron tldr: zainstaluj tealdeer i uruchom tldr --update (wyszukiwanie po nazwie i tak pobiera strony)"
+  "no tldr page cache: install tealdeer and run tldr --update (lookup by name still fetches pages)": "brak pamięci stron tldr: zainstaluj tealdeer i uruchom tldr --update (wyszukiwanie po nazwie i tak pobiera strony)",
+  "Status of the Szmelc tools Interlace works with (wrapi, szmelc-router, agentic, szmelc, szmelc-code)": "Stan narzędzi Szmelc, z którymi współpracuje Interlace (wrapi, szmelc-router, agentic, szmelc, szmelc-code)",
+  "print every fact and the next commands": "wypisz wszystkie fakty i kolejne polecenia",
+  "status of wrapi, szmelc-router, agentic, szmelc, szmelc-code": "stan wrapi, szmelc-router, agentic, szmelc, szmelc-code",
+  "probing integrations…": "sprawdzam integracje…"
 }
