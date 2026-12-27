@@ -66,7 +66,10 @@ with "-" (git commit → git-commit). Man sections: "ls(1)" or "1 ls".`,
 				fmt.Fprintln(os.Stderr, est.Danger.Render("warning:"), err)
 			}
 			if len(hits) == 0 {
-				return fmt.Errorf("%s", i18n.T("no documentation found for %q (try --online, or: interlace explain %s)", name, args[0]))
+				if len(only) > 0 {
+					return fmt.Errorf("%s", i18n.T("no documentation found for %q in %s", name, strings.Join(only, ", ")))
+				}
+				return fmt.Errorf("%s", i18n.T("no documentation found for %q (or ask the AI: interlace explain %s)", name, args[0]))
 			}
 			rest := hits[1:]
 			if all {

@@ -68,6 +68,9 @@ func Lookers(srcs []Source) []Looker {
 	return out
 }
 
+// IsRemote reports whether s needs the network for uncached pages.
+func IsRemote(s Source) bool { return isRemote(s) }
+
 func isRemote(s Source) bool {
 	r, ok := s.(Remote)
 	return ok && r.Remote()
@@ -124,6 +127,23 @@ const lookupPrefix = "\x00lookup:"
 // q up by name, so pages the list does not hold are reachable too.
 func LookupItem(q string) Item {
 	return Item{ID: lookupPrefix + q, Title: q, Subtitle: "↵ look up by name", Tag: "?"}
+}
+
+// IsLookup reports whether id is a LookupItem.
+func IsLookup(id string) bool { return strings.HasPrefix(id, lookupPrefix) }
+
+// WithLookup adds LookupItem(q) to items of a Looker unless a title is q.
+func WithLookup(s Source, items []Item, q string) []Item {
+	q = strings.TrimSpace(q)
+	if _, ok := s.(Looker); !ok || q == "" {
+		return items
+	}
+	for _, it := range items {
+		if strings.EqualFold(it.Title, q) {
+			return items
+		}
+	}
+	return append(items, LookupItem(q))
 }
 
 // Open renders an item of s; for a LookupItem it calls Lookup.
