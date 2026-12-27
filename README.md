@@ -55,7 +55,7 @@ From a checkout: `cd packaging/arch && makepkg -si` (Arch), or `go build ./cmd/i
 
 - Config lives in `%AppData%\interlace`, the wiki and history in `%LocalAppData%\interlace` (`XDG_CONFIG_HOME` / `XDG_DATA_HOME` still win when set).
 - `interlace config edit` opens `$VISUAL`, `$EDITOR` or Notepad.
-- The `man` and `tldr` Library sources appear when those programs (or a tldr cache) exist; everything else works the same.
+- The `man` and `info` readers appear when those programs exist; tldr uses a local cache or fetches pages; everything else works the same. Reader details: [LLM-DOCS.md](LLM-DOCS.md).
 - Completions: `interlace completion powershell | Out-String | Invoke-Expression` (add it to `$PROFILE` to keep it).
 - Stopping an agent or chain ends `wrapi` at once (Windows has no Ctrl-C for another process), so `resume` may lose the last step.
 
@@ -68,7 +68,9 @@ go build -o interlace ./cmd/interlace
 wrapi start                                   # WrAPI on 127.0.0.1:8787
 ./interlace ask . "how is this project built?"
 ./interlace explain ~/Projects/foo
-./interlace tldr rsync -o rsync.md            # programs on PATH are read via their man page
+./interlace doc tar                           # read existing docs, no AI: tldr, man, info, cheat.sh, Arch wiki
+./interlace doc tar --all                     # every reader that has it; `doc --sources` shows what is installed
+./interlace tldr rsync -o rsync.md            # AI writes a tldr page; programs on PATH are read via their man page
 ./interlace skill wrapi > SKILL.md            # generate an Agent Skill
 ./interlace inspect . --json                  # what was detected, which skills match
 ./interlace explain . --save                  # also store the answer in the local wiki
@@ -84,7 +86,7 @@ wrapi start                                   # WrAPI on 127.0.0.1:8787
 ./interlace                                   # TUI
 ```
 
-The TUI has three views: **Chat** (f2) asks about the target, **Library** (f3) browses history, wiki pages, system man pages, tldr pages (local cache, `pages.<lang>` for the UI language), skills, recipes, WrAPI chains, prompts, runs (ctrl+x stop, ctrl+r resume, live refresh) and WrAPI history (type to filter, exact names first, ←→ switch source, enter opens, ctrl+o takes an item back to the chat to ask again), **Settings** (f4) shows the key bindings, configuration, environment and language and changes them with `:set KEY VALUE`, `:unset KEY`, `:edit`. In Chat, `:agent TASK` lets an agent work on the target with its steps streamed; `:runner ask|agent|chain:NAME`, `:role`, `:context`, `:system` steer WrAPI, and `:policy write` raises the permission for the session (shown in red in the top bar). `:` commands and the palette (tab) work everywhere; f1 lists the keys.
+The TUI has three views: **Chat** (f2) asks about the target, **Library** (f3) browses history, wiki pages, system man pages, tldr pages (local cache, `pages.<lang>` for the UI language), info manuals, cheat.sh, the Arch wiki (typing a name adds a `?` row that looks it up; online readers fetch on enter), skills, recipes, WrAPI chains, prompts, runs (ctrl+x stop, ctrl+r resume, live refresh) and WrAPI history (type to filter, exact names first, ←→ switch source, enter opens, ctrl+o takes an item back to the chat to ask again), **Settings** (f4) shows the key bindings, configuration, environment and language and changes them with `:set KEY VALUE`, `:unset KEY`, `:edit`. In Chat, `:agent TASK` lets an agent work on the target with its steps streamed; `:runner ask|agent|chain:NAME`, `:role`, `:context`, `:system` steer WrAPI, and `:policy write` raises the permission for the session (shown in red in the top bar). `:` commands and the palette (tab) work everywhere; f1 lists the keys.
 
 ## Command groups
 
@@ -92,7 +94,7 @@ The TUI has three views: **Chat** (f2) asks about the target, **Library** (f3) b
 
 | Group | Meaning | Commands |
 |---|---|---|
-| **read** | input-reading: reads and processes | ask, explain, use, guide, develop, inspect, compose, skills, recipes, pages, history, prompts |
+| **read** | input-reading: reads and processes | ask, explain, use, guide, develop, doc, inspect, compose, skills, recipes, pages, history, prompts |
 | **write** | output-writing: produces or stores | readme, man, tldr, skill, completions, wiki, edit |
 | **exec** | managing-execution: runs and manages | agent, chain, drivers, config, env, locales, tui, version, completion |
 

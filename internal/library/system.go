@@ -242,6 +242,7 @@ func (s tldrSource) Remote() bool { return s.dir == "" }
 // Lookup reads the cached page (common first, then this OS) and fetches
 // it from tldr-pages (cached for a month) when there is no local cache.
 func (s tldrSource) Lookup(ctx context.Context, name string) (Doc, error) {
+	_, name = manName(name) // "ls(1)" → ls
 	page := strings.ToLower(strings.Join(strings.Fields(name), "-"))
 	if page == "" || strings.ContainsAny(page, `/\`) || strings.HasPrefix(page, ".") {
 		return Doc{}, ErrNoPage

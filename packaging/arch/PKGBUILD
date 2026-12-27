@@ -14,7 +14,9 @@ makedepends=('go' 'git')
 optdepends=(
   'wrapi: default provider (free web AI chats on localhost)'
   'man-db: read programs on PATH via their man page'
-  'tealdeer: tldr pages in the Library'
+  'tealdeer: offline tldr pages for interlace doc and the Library'
+  'texinfo: read GNU info manuals with interlace doc'
+  'arch-wiki-docs: offline Arch wiki for interlace doc'
 )
 options=('!debug')
 source=("$pkgname::git+$url.git")
@@ -44,6 +46,7 @@ package() {
   install -Dm755 interlace "$pkgdir/usr/bin/interlace"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -Dm644 LLM-DOCS.md "$pkgdir/usr/share/doc/$pkgname/LLM-DOCS.md"
 
   ./interlace completion bash | install -Dm644 /dev/stdin "$pkgdir/usr/share/bash-completion/completions/interlace"
   ./interlace completion zsh | install -Dm644 /dev/stdin "$pkgdir/usr/share/zsh/site-functions/_interlace"

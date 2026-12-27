@@ -55,10 +55,7 @@ with "-" (git commit → git-commit). Man sections: "ls(1)" or "1 ls".`,
 			if sources {
 				return a.printReaders(srcs)
 			}
-			name := strings.Join(args, "-")
-			if len(args) > 1 && slicesHasSpaceTitles(only) {
-				name = strings.Join(args, " ")
-			}
+			name := docName(args, only)
 			ctx := library.WithWidth(cmd.Context(), min(100, max(40, ui.Width(os.Stdout)-4)))
 			hits, errs := library.Lookup(ctx, srcs, name, library.LookupOptions{Only: only, Online: online})
 			est := a.styles(os.Stderr)
@@ -126,6 +123,18 @@ with "-" (git commit → git-commit). Man sections: "ls(1)" or "1 ls".`,
 	f.StringVarP(&out, "output", "o", "", "write the Markdown to a file")
 	_ = c.RegisterFlagCompletionFunc("source", completeReaders)
 	return c
+}
+
+// docName joins NAME words: "1 ls" is a man section, the Arch wiki keeps
+// spaces in titles, everything else is joined with "-" (git-commit).
+func docName(args, only []string) string {
+	if len(args) == 2 && args[0] != "" && args[0][0] >= '0' && args[0][0] <= '9' {
+		return args[1] + "(" + args[0] + ")"
+	}
+	if slicesHasSpaceTitles(only) {
+		return strings.Join(args, " ")
+	}
+	return strings.Join(args, "-")
 }
 
 // slicesHasSpaceTitles: the Arch wiki uses titles with spaces, so a

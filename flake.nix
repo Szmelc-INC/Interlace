@@ -25,6 +25,7 @@
           postInstall = ''
             install -Dm644 ${self}/LICENSE $out/share/licenses/interlace/LICENSE
             install -Dm644 ${self}/README.md $out/share/doc/interlace/README.md
+            install -Dm644 ${self}/LLM-DOCS.md $out/share/doc/interlace/LLM-DOCS.md
             installShellCompletion --cmd interlace \
               --bash <($out/bin/interlace completion bash) \
               --zsh <($out/bin/interlace completion zsh) \
