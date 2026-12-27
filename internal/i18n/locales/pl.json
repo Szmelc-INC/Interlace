@@ -179,5 +179,15 @@
   "unknown view %q (chat, library, settings)": "nieznany widok %q (chat, library, settings)",
   "use another WrAPI driver (empty = default)": "użyj innego sterownika WrAPI (puste = domyślny)",
   "use the Library item in Chat": "użyj elementu Biblioteki w czacie",
-  "wrapi program for chains, agents and prompts": "program wrapi dla łańcuchów, agentów i promptów"
+  "wrapi program for chains, agents and prompts": "program wrapi dla łańcuchów, agentów i promptów",
+  "Read existing documentation: tldr, man, info, cheat.sh, Arch wiki": "Czytaj istniejącą dokumentację: tldr, man, info, cheat.sh, wiki Archa",
+  "Info manuals": "Podręczniki info",
+  "Arch wiki": "Wiki Archa",
+  "ready": "gotowy",
+  "missing": "brak",
+  "no documentation found for %q in %s": "brak dokumentacji dla %q w %s",
+  "no documentation found for %q (or ask the AI: interlace explain %s)": "brak dokumentacji dla %q (albo zapytaj AI: interlace explain %s)",
+  "from %s; also in: %s (--all, or -s %s)": "z %s; jest też w: %s (--all albo -s %s)",
+  "enter: look %q up online (%s)": "enter: wyszukaj %q online (%s)",
+  "no tldr page cache: install tealdeer and run tldr --update (lookup by name still fetches pages)": "brak pamięci stron tldr: zainstaluj tealdeer i uruchom tldr --update (wyszukiwanie po nazwie i tak pobiera strony)"
 }

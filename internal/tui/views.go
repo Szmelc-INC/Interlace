@@ -58,7 +58,8 @@ type libState struct {
 	filter  string
 	doc     library.Doc
 	docID   string
-	full    bool // preview fills the body
+	fetch   string // lookup row the user asked to fetch (online readers wait for enter)
+	full    bool   // preview fills the body
 	pv      viewport.Model
 	loading bool
 	err     string
@@ -137,12 +138,18 @@ func (m *model) loadDoc() tea.Cmd {
 		return nil
 	}
 	m.lib.docID = id
+	// An online lookup waits for enter: no request per keystroke.
+	if library.IsLookup(id) && library.IsRemote(s) && m.lib.fetch != id {
+		m.lib.doc = library.Doc{Markdown: "_" + i18n.T("enter: look %q up online (%s)", m.lib.items[m.lib.cur].Title, s.Title()) + "_"}
+		m.renderPreview()
+		return nil
+	}
 	// Code blocks get a margin of 2 on each side in the preview.
 	width := m.lib.pv.Width - 6
 	return func() tea.Msg {
 		ctx, cancel := context.WithCancel(library.WithWidth(m.ctx, width))
 		defer cancel()
-		d, err := s.Get(ctx, id)
+		d, err := library.Open(ctx, s, id)
 		return docMsg{id, d, err}
 	}
 }
@@ -215,6 +222,9 @@ func (m *model) refilter(force bool) {
 	}
 	m.lib.filter = q
 	m.lib.items = library.Filter(m.lib.all, q)
+	if m.lib.src < len(m.lib.sources) {
+		m.lib.items = library.WithLookup(m.lib.sources[m.lib.src], m.lib.items, q)
+	}
 	m.lib.cur = 0
 }
 
@@ -249,6 +259,12 @@ func (m *model) libKey(k tea.KeyMsg) (tea.Cmd, bool) {
 	case m.is("submit", k):
 		if strings.HasPrefix(m.in.Value(), ":") {
 			return nil, false
+		}
+		if m.lib.cur < len(m.lib.items) {
+			if id := m.lib.items[m.lib.cur].ID; library.IsLookup(id) && library.IsRemote(m.lib.sources[m.lib.src]) && m.lib.fetch != id {
+				m.lib.fetch, m.lib.docID = id, ""
+				return m.loadDoc(), true
+			}
 		}
 		if len(m.lib.items) > 0 {
 			m.lib.full = !m.lib.full
