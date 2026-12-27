@@ -27,6 +27,7 @@ import (
 	"github.com/Szmelc-INC/Interlace/internal/config"
 	"github.com/Szmelc-INC/Interlace/internal/engine"
 	"github.com/Szmelc-INC/Interlace/internal/i18n"
+	"github.com/Szmelc-INC/Interlace/internal/integration"
 	"github.com/Szmelc-INC/Interlace/internal/library"
 	"github.com/Szmelc-INC/Interlace/internal/policy"
 	"github.com/Szmelc-INC/Interlace/internal/provider"
@@ -109,6 +110,9 @@ func waitEvent(ch chan provider.Event) tea.Cmd {
 		return eventMsg{e, ch}
 	}
 }
+
+// integrationsMsg carries the rendered status page of the Szmelc tools.
+type integrationsMsg struct{ doc string }
 
 type inspectMsg struct {
 	t   target.Target
@@ -208,6 +212,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.reloadUI()
 			m.status = i18n.T("saved %s", configFile())
 		}
+	case integrationsMsg:
+		m.doc = msg.doc
+		m.status = ""
+		m.render()
 	case inspectMsg:
 		if msg.err != nil {
 			m.errMsg = msg.err.Error()
@@ -508,6 +516,19 @@ func (m *model) command(line string) tea.Cmd {
 		}
 		m.doc = b.String()
 		m.render()
+	case "integrations", "integ":
+		if m.view != viewChat {
+			m.setView(viewChat)
+		}
+		m.status = i18n.T("probing integrations…")
+		ctx, ids := m.ctx, f[1:]
+		return func() tea.Msg {
+			sts, err := integration.All(ctx, ids...)
+			if err != nil {
+				return integrationsMsg{"# Integrations\n\n**" + i18n.T("error:") + "** " + err.Error()}
+			}
+			return integrationsMsg{integration.Markdown(sts)}
+		}
 	case "recipes":
 		var b strings.Builder
 		b.WriteString("# Recipes\n\n| name | question | summary |\n|---|---|---|\n")
@@ -555,6 +576,7 @@ func (m *model) paletteItems() []item {
 		item{":inspect", i18n.T("show the target"), ":inspect"},
 		item{":skills", i18n.T("list skills"), ":skills"},
 		item{":recipes", i18n.T("list recipes"), ":recipes"},
+		item{":integrations", i18n.T("status of wrapi, szmelc-router, agentic, szmelc, szmelc-code"), ":integrations"},
 		item{":help", i18n.T("keys and commands"), ":help"},
 		item{":q", i18n.T("quit"), ":q"},
 	)
@@ -716,7 +738,7 @@ var commandHelp = [][2]string{
 	{":agent TASK", "an agent works on the target (events stream here)"},
 	{":view NAME", "chat, library, settings (:history :runs :wiki :man :tldr)"},
 	{":set KEY VALUE", "change the user config (:unset KEY, :edit)"},
-	{":inspect :skills …", "also :recipes :help :q"},
+	{":inspect :skills …", "also :recipes :integrations :help :q"},
 }
 
 func orDefault(s string) string {

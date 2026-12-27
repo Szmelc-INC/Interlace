@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/Szmelc-INC/Interlace/internal/config"
 	"github.com/Szmelc-INC/Interlace/internal/engine"
+	"github.com/Szmelc-INC/Interlace/internal/integration"
 	"github.com/Szmelc-INC/Interlace/internal/provider"
 )
 
@@ -34,7 +36,7 @@ func drain(t *testing.T, m *model, c tea.Cmd) {
 				for _, b := range msg {
 					run(b)
 				}
-			case listMsg, docMsg, inspectMsg, resultMsg, eventMsg, actionMsg, refreshMsg:
+			case listMsg, docMsg, inspectMsg, integrationsMsg, resultMsg, eventMsg, actionMsg, refreshMsg:
 				_, nc := m.Update(msg)
 				run(nc)
 			}
@@ -268,5 +270,25 @@ func TestRebindKey(t *testing.T) {
 	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("x")})
 	if m.over != help || !strings.Contains(m.View(), "rebind") {
 		t.Fatal("x on an empty line does not open the help")
+	}
+}
+
+func TestIntegrationsCommand(t *testing.T) {
+	isolate(t)
+	old := integration.LookPath
+	t.Cleanup(func() { integration.LookPath = old })
+	integration.LookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+	c := config.Default()
+	c.Provider = "dry"
+	dir := t.TempDir()
+	e, err := engine.New(c, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := newModel(context.Background(), e, dir)
+	m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	drain(t, m, m.command(":integrations"))
+	if !strings.Contains(m.doc, "| wrapi | missing |") || !strings.Contains(m.doc, "| szmelc-code | missing |") {
+		t.Fatalf("doc:\n%s", m.doc)
 	}
 }
