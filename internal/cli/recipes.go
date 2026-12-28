@@ -29,6 +29,7 @@ type runFlags struct {
 	steer    provider.Steering
 	inputs   []string
 	quiet    bool
+	limits   limitFlags
 }
 
 func (a *app) addRunFlags(c *cobra.Command, f *runFlags) {
@@ -45,11 +46,45 @@ func (a *app) addRunFlags(c *cobra.Command, f *runFlags) {
 	c.Flags().StringVar(&f.steer.System, "system", "", "WrAPI system prompt for agents and chains: names, text, auto or none")
 	c.Flags().StringArrayVarP(&f.inputs, "input", "i", nil, "chain input NAME=VALUE (repeatable; VALUE @FILE reads a file)")
 	c.Flags().BoolVarP(&f.quiet, "quiet", "q", false, "do not print agent and chain progress")
+	f.limits.add(c)
 	_ = c.RegisterFlagCompletionFunc("skill", a.completeSkills)
 	_ = c.RegisterFlagCompletionFunc("runner", a.completeRunners)
 	_ = c.RegisterFlagCompletionFunc("role", a.completePrompts("role/"))
 	_ = c.RegisterFlagCompletionFunc("context", a.completePrompts("context/"))
 	_ = c.RegisterFlagCompletionFunc("system", a.completePrompts("system/"))
+}
+
+// limitFlags bound an agent run. On the command line 0 means no limit, as
+// in WrAPI; not giving the flag means the default.
+type limitFlags struct {
+	steps int
+	time  time.Duration
+	cmd   *cobra.Command
+}
+
+func (l *limitFlags) add(c *cobra.Command) {
+	l.cmd = c
+	c.Flags().IntVar(&l.steps, "steps", 0, "agent: stop after this many replies (0: no limit, and no time limit unless --max-time is set; default: WrAPI's 30)")
+	c.Flags().DurationVar(&l.time, "max-time", 0, "agent: time limit such as 2h (0: no limit; default: WrAPI's 30m)")
+}
+
+// get returns the limits as engine.Job and provider.AgentSpec take them.
+func (l *limitFlags) get() (int, time.Duration, error) {
+	if l.steps < 0 || l.time < 0 {
+		return 0, 0, fmt.Errorf("--steps and --max-time must not be negative")
+	}
+	steps, d := l.steps, l.time
+	set := func(name string) bool { return l.cmd != nil && l.cmd.Flags().Changed(name) }
+	if set("steps") && steps == 0 {
+		steps = provider.Unlimited
+		if !set("max-time") { // -steps 0 would still end after 30 minutes
+			d = provider.Unlimited
+		}
+	}
+	if set("max-time") && d == 0 {
+		d = provider.Unlimited
+	}
+	return steps, d, nil
 }
 
 func (a *app) recipeCmd(r recipe.Recipe) *cobra.Command {
@@ -102,6 +137,9 @@ func jobFrom(name string, args []string, f runFlags) (engine.Job, error) {
 		Runner: f.runner, Steering: f.steer}
 	in, err := parseInputs(f.inputs)
 	if err != nil {
+		return j, err
+	}
+	if j.Steps, j.AgentTime, err = f.limits.get(); err != nil {
 		return j, err
 	}
 	j.Inputs = in

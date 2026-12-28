@@ -129,6 +129,13 @@ func TestWrAPICLIAgent(t *testing.T) {
 	if strings.Contains(a.Text, "-net") {
 		t.Errorf("flags: %s", a.Text)
 	}
+	if strings.Contains(a.Text, "-steps") || strings.Contains(a.Text, "-timeout") {
+		t.Errorf("default limits must not be passed: %s", a.Text)
+	}
+	un, err := w.RunAgent(context.Background(), AgentSpec{Task: "t", Dir: "/srv", Steps: Unlimited, Timeout: Unlimited}, nil)
+	if err != nil || !strings.Contains(un.Text, "-steps 0 ") || !strings.Contains(un.Text, "-timeout 0 ") {
+		t.Errorf("unlimited: %v %s", err, un.Text)
+	}
 	if len(evs) != 2 || evs[0].Tool != "edit" || evs[0].Arg != "main.go" || evs[0].Step != "2" {
 		t.Errorf("agent events: %+v", evs)
 	}

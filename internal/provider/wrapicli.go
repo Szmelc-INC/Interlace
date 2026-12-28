@@ -89,8 +89,15 @@ func (w *WrAPI) RunAgent(ctx context.Context, s AgentSpec, on OnEvent) (Answer, 
 		}
 	}
 	args = appendFlag(args, "-driver", first(s.Driver, w.s.Driver))
-	args = appendInt(args, "-steps", s.Steps)
-	if s.Timeout > 0 {
+	// WrAPI spells "no limit" 0 and defaults to 30 replies in 30 minutes.
+	if s.Steps < 0 {
+		args = append(args, "-steps", "0")
+	} else {
+		args = appendInt(args, "-steps", s.Steps)
+	}
+	if s.Timeout < 0 {
+		args = append(args, "-timeout", "0")
+	} else if s.Timeout > 0 {
 		args = append(args, "-timeout", s.Timeout.String())
 	}
 	if len(s.Fn) > 0 {
