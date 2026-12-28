@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -85,6 +86,7 @@ var (
 	// Requests that read files or run programs when the page is shown.
 	roffUnsafe = regexp.MustCompile(`(?m)^[.'][ \t]*(so|sy|pi|open|opena|mso|cf|trf|pso)\b`)
 	roffHead   = regexp.MustCompile(`(?m)^\.TH[ \t]+\S+[ \t]+\S+`)
+	groffLine  = regexp.MustCompile(`<standard input>:(\d+): (.*)`)
 	roffTitle  = regexp.MustCompile(`(?m)^\.TH[ \t]+"?NAME\b`)
 	roffFont   = regexp.MustCompile(`\\f(\[[^\]]*\]|\(..|.)`)
 	wtfLine    = regexp.MustCompile(`^\S[^\t]*\t+\S`)
@@ -128,15 +130,34 @@ func groff(s string) []string {
 		return []string{"groff does not finish rendering it"}
 	}
 	var bad []string
+	lines := strings.Split(s, "\n")
 	for _, l := range strings.Split(strings.TrimSpace(errs.String()), "\n") {
 		if l != "" && len(bad) < 5 {
-			bad = append(bad, l)
+			bad = append(bad, explain(l, lines))
 		}
 	}
 	if err != nil && len(bad) == 0 {
 		bad = append(bad, "groff: "+err.Error())
 	}
 	return bad
+}
+
+// explain adds the line a groff warning is about; a bare "name '..' not
+// defined" does not tell an AI what to change.
+func explain(warning string, lines []string) string {
+	m := groffLine.FindStringSubmatch(warning)
+	if m == nil {
+		return warning
+	}
+	n, _ := strconv.Atoi(m[1])
+	if n < 1 || n > len(lines) {
+		return warning
+	}
+	out := fmt.Sprintf("line %d `%s`: %s", n, lines[n-1], m[2])
+	if strings.Contains(m[2], "not defined") {
+		out += " (not a man macro, so the line is lost; if it is text that begins with a dot or an apostrophe, put \\& before it)"
+	}
+	return out
 }
 
 func checkTLDR(s string) []string {

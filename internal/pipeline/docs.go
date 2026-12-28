@@ -74,6 +74,8 @@ var ErrNoSources = errors.New("no documentation found to write from (add files w
 // ErrIncomplete means some results still fail their checks.
 var ErrIncomplete = errors.New("incomplete; run the same command again to go on")
 
+var errNoFile = errors.New("the file does not exist")
+
 // staleRounds is how many rounds in a row may pass without progress.
 const staleRounds = 2
 
@@ -124,6 +126,8 @@ func (r DocsReport) Summary() string {
 			state = "ok (from an earlier run)"
 		case p.OK:
 			state = "ok"
+		case !slices.Contains(p.Issues, errNoFile.Error()):
+			state = "not ok"
 		}
 		fmt.Fprintf(&b, "- `%s`: %s\n", p.File, state)
 		for _, s := range p.Issues {
@@ -433,7 +437,7 @@ func (d *docs) read(p Page) (string, error) {
 	st, err := os.Lstat(d.path(p))
 	switch {
 	case errors.Is(err, os.ErrNotExist):
-		return "", errors.New("the file does not exist")
+		return "", errNoFile
 	case err != nil:
 		return "", err
 	case !st.Mode().IsRegular() || st.Size() > maxSource:

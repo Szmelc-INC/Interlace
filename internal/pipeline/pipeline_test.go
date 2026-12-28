@@ -107,6 +107,13 @@ func TestChecks(t *testing.T) {
 	}
 }
 
+func TestExplain(t *testing.T) {
+	got := explain("troff:<standard input>:2: warning: name '..' not defined", []string{".B x", `\.\.\.`})
+	if !strings.Contains(got, "line 2 `\\.\\.\\.`") || !strings.Contains(got, `put \& before it`) {
+		t.Error(got)
+	}
+}
+
 func TestUnfence(t *testing.T) {
 	for in, want := range map[string]string{
 		"```md\n# T\n```":                    "# T\n",
