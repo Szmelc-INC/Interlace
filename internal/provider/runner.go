@@ -47,6 +47,10 @@ type ChainSpec struct {
 	Steering
 }
 
+// Unlimited lifts a limit of an AgentSpec whose zero value means "the
+// backend's default": Steps: Unlimited, Timeout: Unlimited.
+const Unlimited = -1
+
 // AgentSpec is one agent run on a directory.
 type AgentSpec struct {
 	Task     string        `json:"task"`
@@ -55,8 +59,8 @@ type AgentSpec struct {
 	ReadOnly bool          `json:"read_only,omitempty"` // change nothing
 	NoRun    bool          `json:"no_run,omitempty"`    // run no commands
 	Net      bool          `json:"net,omitempty"`       // commands may use the network
-	Steps    int           `json:"steps,omitempty"`     // reply limit (0: WrAPI default)
-	Timeout  time.Duration `json:"timeout,omitempty"`   // 0: WrAPI default
+	Steps    int           `json:"steps,omitempty"`     // reply limit (0: WrAPI default, Unlimited: none)
+	Timeout  time.Duration `json:"timeout,omitempty"`   // 0: WrAPI default, Unlimited: none
 	Fn       []string      `json:"fn,omitempty"`        // @fn functions to offer
 	Steering
 }

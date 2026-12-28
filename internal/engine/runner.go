@@ -66,7 +66,7 @@ func (e *Engine) runAgent(ctx context.Context, pl Plan) (provider.Answer, error)
 	st.Context = first(st.Context, pl.Prompt.Context)
 	return e.Provider.(provider.Agenter).RunAgent(ctx, provider.AgentSpec{
 		Task: pl.Prompt.Task, Dir: dir, Driver: pl.Job.Driver,
-		ReadOnly: ro, NoRun: noRun, Net: net, Steering: st,
+		ReadOnly: ro, NoRun: noRun, Net: net, Steps: pl.Job.Steps, Timeout: pl.Job.AgentTime, Steering: st,
 	}, pl.Job.OnEvent)
 }
 

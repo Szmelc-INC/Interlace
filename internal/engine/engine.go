@@ -43,6 +43,10 @@ type Job struct {
 	Steering provider.Steering `json:"steering,omitempty"`
 	// Inputs are named chain inputs.
 	Inputs map[string]string `json:"inputs,omitempty"`
+	// Steps and AgentTime limit an agent run (0: the provider's default,
+	// provider.Unlimited: no limit).
+	Steps     int           `json:"steps,omitempty"`
+	AgentTime time.Duration `json:"agent_time,omitempty"`
 	// OnEvent receives agent and chain progress.
 	OnEvent provider.OnEvent `json:"-"`
 }
