@@ -104,6 +104,7 @@ Run without arguments in a terminal to open the TUI.`,
 	}
 	for g, cs := range map[recipe.Group][]*cobra.Command{
 		recipe.Read: {a.docCmd(), a.inspectCmd(), a.composeCmd(), a.skillsCmd(), a.recipesCmd(), a.pagesCmd(), a.historyCmd(), a.promptsCmd()},
+		recipe.Write: {a.deepCmd()},
 		recipe.Exec: {a.chainCmd(), a.driversCmd(), a.integrationsCmd(), a.configCmd(), a.envCmd(), a.localesCmd(), a.versionCmd(), a.tuiCmd()},
 	} {
 		for _, c := range cs {
