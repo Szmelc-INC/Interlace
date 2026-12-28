@@ -88,6 +88,7 @@ var (
 	roffTitle  = regexp.MustCompile(`(?m)^\.TH[ \t]+"?NAME\b`)
 	roffFont   = regexp.MustCompile(`\\f(\[[^\]]*\]|\(..|.)`)
 	wtfLine    = regexp.MustCompile(`^\S[^\t]*\t+\S`)
+	shortRe    = regexp.MustCompile(`^-[A-Za-z0-9]$`)
 	flagRe     = regexp.MustCompile(`(?:^|[^\w-])(--[A-Za-z0-9][A-Za-z0-9-]*)`)
 )
 
@@ -228,8 +229,7 @@ func checkWiki(s string) []string {
 // flags returns the long options a text mentions, sorted. roff escapes are
 // resolved first, so \-\-all counts as --all.
 func flags(s string) []string {
-	s = roffFont.ReplaceAllString(s, "")
-	s = strings.NewReplacer(`\-`, "-", "\u2010", "-", "\u2011", "-", "\u2212", "-").Replace(s)
+	s = plainHyphens(s)
 	var out []string
 	for _, m := range flagRe.FindAllStringSubmatch(s, -1) {
 		out = append(out, strings.TrimRight(m[1], "-"))
@@ -237,6 +237,27 @@ func flags(s string) []string {
 	slices.Sort(out)
 	return slices.Compact(out)
 }
+
+// shortFlags returns the one-letter options a text mentions (-t), sorted.
+func shortFlags(s string) []string {
+	s = plainHyphens(s)
+	var out []string
+	for _, w := range strings.FieldsFunc(s, func(r rune) bool { return strings.ContainsRune(" \t\r\n[]()|,`'\"/*", r) }) {
+		if w = strings.TrimRight(w, ".:;="); shortRe.MatchString(w) {
+			out = append(out, w)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+func plainHyphens(s string) string {
+	s = roffFont.ReplaceAllString(s, "")
+	return strings.NewReplacer(`\-`, "-", "\u2010", "-", "\u2011", "-", "\u2212", "-").Replace(s)
+}
+
+// options is flags and shortFlags together.
+func options(s string) []string { return append(flags(s), shortFlags(s)...) }
 
 // missing returns the values of want that have lacks.
 func missing(want, have []string) []string {

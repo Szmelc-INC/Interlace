@@ -32,7 +32,7 @@ Compact reference for agents (and people) on how Interlace reads existing docume
 | `wtf` | `acronyms.NAME` (`wtf -f FILE TERM`) | `ACRONYM<TAB>meaning` lines |
 | `wiki` | `NAME.wiki.md` | title, at least 4 sections, closed fences, length |
 
-`-n` plan only, `-l pl,de` translations in `pl/`, `de/`, `-o DIR`, `--force`, `--fresh`, `--save`, `--json`. Exit code 1: something is missing; run it again to go on.
+`-n` plan only, `--name NAME` for titles and files, `-l pl,de` translations in `pl/`, `de/`, `-o DIR`, `--force`, `--fresh`, `--save`, `--json`. Exit code 1: something is missing; run it again to go on.
 
 ## Completions
 

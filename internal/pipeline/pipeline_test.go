@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -144,6 +145,7 @@ func TestDocsRepairsAndResumes(t *testing.T) {
 				t.Errorf("translation task: %s", s.Task)
 			}
 			put(t, s.Dir, "pl/demo.tldr.md", strings.Replace(good["tldr"], "Shows things", "Pokazuje rzeczy", 1))
+			put(t, s.Dir, "demo.tldr.md", "damaged by the translator")
 			put(t, s.Dir, "pl/acronyms.demo", "API\tinterfejs programistyczny\n")
 		}
 		return nil
@@ -157,6 +159,9 @@ func TestDocsRepairsAndResumes(t *testing.T) {
 	}
 	if s := p.specs[0]; !s.NoRun || s.Net || s.ReadOnly || s.Steps != provider.Unlimited || s.Timeout != provider.Unlimited {
 		t.Errorf("agent spec: %+v", s)
+	}
+	if b, _ := os.ReadFile(filepath.Join(out, "demo.tldr.md")); string(b) != good["tldr"] {
+		t.Errorf("original damaged by the translation round: %s", b)
 	}
 	pages, _ := e.Wiki.List()
 	if len(pages) != 4 {
@@ -196,6 +201,19 @@ func TestDocsInventedOption(t *testing.T) {
 	}
 }
 
+// The tldr page of another version has an option the installed one lacks.
+func TestDocsSourcesDisagree(t *testing.T) {
+	d := &docs{e: newEngine(t, &asker{}), name: "demo", dir: t.TempDir(),
+		flags: options("demo [-f file] [--all]\n`demo -t type`"), ref: options("demo [-f file] [--all]")}
+	_ = os.MkdirAll(filepath.Join(d.dir, "out"), 0o755)
+	put(t, d.dir, "demo.tldr.md", strings.Replace(good["tldr"], "{{file}}", "-t {{type}} -f x -z", 1))
+	p := Page{Format: "tldr", File: "demo.tldr.md"}
+	d.check(&p)
+	if got := strings.Join(p.Warnings, "; "); !p.OK || got != "no source mentions -z; the man and info pages of the installed version do not have -t" {
+		t.Errorf("%v %q", p.Issues, got)
+	}
+}
+
 func TestDocsWithoutAgent(t *testing.T) {
 	p := &asker{ask: func(_ int, r provider.Request) (string, error) {
 		if !strings.Contains(r.Context, "demo --all") {
@@ -213,9 +231,18 @@ func TestDocsProjectSources(t *testing.T) {
 	d := project(t)
 	_ = os.MkdirAll(filepath.Join(d, "docs"), 0o755)
 	_ = os.WriteFile(filepath.Join(d, "docs", "config.md"), []byte("# Config"), 0o644)
-	_ = os.WriteFile(filepath.Join(d, "docs", "tokens.md"), []byte("hunter2"), 0o644)
+	for _, f := range []string{"docs/tokens.md", "secrets/prod.md", "notes.txt", "private.md"} {
+		_ = os.MkdirAll(filepath.Dir(filepath.Join(d, f)), 0o755)
+		_ = os.WriteFile(filepath.Join(d, f), []byte("hunter2"), 0o644)
+	}
+	_ = os.WriteFile(filepath.Join(d, "docs", "tips.txt"), []byte("tips"), 0o644)
+	_ = os.WriteFile(filepath.Join(d, ".gitignore"), []byte("private.md\n"), 0o644)
+	want := "readme.md docs-config.md docs-tips.txt.md"
+	if exec.Command("git", "-C", d, "init", "-q").Run() != nil {
+		want += " private.md" // no git: nothing is ignored
+	}
 	rep, err := Docs(context.Background(), newEngine(t, &asker{}), DocsJob{Topic: d, Name: "Other", Formats: []string{"man"}, Plan: true})
-	if err != nil || strings.Join(rep.Sources, " ") != "readme.md docs-config.md" || rep.Pages[0].File != "other.1" {
+	if err != nil || strings.Join(rep.Sources, " ") != want || rep.Pages[0].File != "other.1" {
 		t.Errorf("%v %+v", err, rep)
 	}
 }

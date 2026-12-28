@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -79,7 +80,8 @@ const staleRounds = 2
 // Source files are kept in full for agents, which read what they need.
 const (
 	maxSource  = 1 << 20
-	maxSources = 60
+	maxSources = 200
+	maxFiles   = 5000 // of a project, looked at for documents
 )
 
 type docs struct {
@@ -91,6 +93,9 @@ type docs struct {
 	fmts   []Format
 	corpus []source
 	flags  []string // every option the sources mention
+	ref    []string // options in the installed version's man and info pages
+	pages  []Page   // all of the job, for guard
+	lost   int      // sources over maxSources
 }
 
 type source struct{ file, text string }
@@ -150,7 +155,10 @@ func (d *docs) run(ctx context.Context) (DocsReport, error) {
 	}
 	for _, s := range d.corpus {
 		rep.Sources = append(rep.Sources, s.file)
-		d.flags = append(d.flags, flags(s.text)...)
+		d.flags = append(d.flags, options(s.text)...)
+		if strings.HasPrefix(s.file, "man-") || strings.HasPrefix(s.file, "info-") {
+			d.ref = append(d.ref, options(s.text)...)
+		}
 	}
 
 	var pages []Page
@@ -159,6 +167,7 @@ func (d *docs) run(ctx context.Context) (DocsReport, error) {
 			pages = append(pages, Page{Format: f.ID, Lang: l, File: filepath.Join(l, f.File(d.name))})
 		}
 	}
+	d.pages = pages
 	for i := range pages {
 		if d.job.Fresh && !d.job.Plan {
 			if err := d.retire(pages[i]); err != nil {
@@ -219,7 +228,7 @@ func (d *docs) resolve(ctx context.Context) error {
 	if topic == "" {
 		return errors.New("a topic is needed")
 	}
-	t, err := target.Inspect(ctx, topic, target.Options{Policy: d.e.Policy, MaxDocs: 40, MaxDocBytes: maxSource / 2})
+	t, err := target.Inspect(ctx, topic, target.Options{Policy: d.e.Policy, MaxFiles: maxFiles, MaxDocs: 40, MaxDocBytes: maxSource / 2})
 	if errors.Is(err, target.ErrUnknown) {
 		t, err = target.Target{Input: topic, Name: topic, Kind: "topic"}, nil
 	}
@@ -257,7 +266,11 @@ func (d *docs) slug() string {
 func (d *docs) gather(ctx context.Context) error {
 	on := d.job.OnEvent
 	add := func(name, text string) {
-		if text = strings.TrimSpace(text); text == "" || len(d.corpus) >= maxSources {
+		if text = strings.TrimSpace(text); text == "" {
+			return
+		}
+		if len(d.corpus) >= maxSources {
+			d.lost++
 			return
 		}
 		if len(text) > maxSource {
@@ -298,13 +311,16 @@ func (d *docs) gather(ctx context.Context) error {
 		}
 		add(doc.Source, doc.Text)
 	}
-	d.projectDocs(add)
 	if d.job.Research && !d.job.Plan {
 		if text, err := d.research(ctx); err != nil {
 			note(on, false, "research", err.Error())
 		} else {
 			add("research", text)
 		}
+	}
+	d.projectDocs(ctx, add)
+	if d.lost > 0 {
+		note(on, false, "read", fmt.Sprintf("%d more documents left out, the limit is %d", d.lost, maxSources))
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -318,20 +334,29 @@ func (d *docs) gather(ctx context.Context) error {
 	return d.writeSources()
 }
 
-var docFile = regexp.MustCompile(`(?i)\.(md|markdown|rst|adoc|org|txt|[1-8])$`)
+var (
+	docFile = regexp.MustCompile(`(?i)\.(md|markdown|rst|adoc|[1-8])$`)
+	// Plain text is documentation only where documentation lives.
+	docText = regexp.MustCompile(`(?i)(^|/)(docs?|man|documentation)/.*\.(txt|org)$`)
+)
 
 // projectDocs adds the documents of a directory that the detector, which
-// knows only the usual names, left out (docs/*.md, man pages, …).
-func (d *docs) projectDocs(add func(name, text string)) {
+// knows only the usual names, left out (docs/*.md, man pages, …). Files that
+// look secret or that git ignores stay out: sources go to web AIs.
+func (d *docs) projectDocs(ctx context.Context, add func(name, text string)) {
 	if d.target.Kind != target.KindDir {
 		return
 	}
+	var files []string
 	for _, f := range d.target.Files {
-		if !docFile.MatchString(f) || target.Secret(f) ||
-			slices.ContainsFunc(d.target.Docs, func(t target.Doc) bool { return t.Source == f }) {
-			continue
+		f = filepath.ToSlash(f)
+		if (docFile.MatchString(f) || docText.MatchString(f)) && !target.Secret(f) &&
+			!slices.ContainsFunc(d.target.Docs, func(t target.Doc) bool { return filepath.ToSlash(t.Source) == f }) {
+			files = append(files, f)
 		}
-		p := filepath.Join(d.target.Path, f)
+	}
+	for _, f := range missing(files, ignored(ctx, d.target.Path, files)) {
+		p := filepath.Join(d.target.Path, filepath.FromSlash(f))
 		if st, err := os.Lstat(p); err != nil || !st.Mode().IsRegular() || st.Size() > maxSource {
 			continue
 		}
@@ -339,6 +364,17 @@ func (d *docs) projectDocs(add func(name, text string)) {
 			add(f, string(b))
 		}
 	}
+}
+
+// ignored returns the files git ignores; none outside a repository.
+func ignored(ctx context.Context, dir string, files []string) []string {
+	if len(files) == 0 {
+		return nil
+	}
+	cmd := exec.CommandContext(ctx, "git", "-C", dir, "check-ignore", "-z", "--stdin")
+	cmd.Stdin = strings.NewReader(strings.Join(files, "\x00") + "\x00")
+	out, _ := cmd.Output() // exit code 1: none ignored
+	return strings.Split(strings.TrimRight(string(out), "\x00"), "\x00")
 }
 
 func (d *docs) topicName() string { return strings.TrimSpace(d.target.Name) }
@@ -425,8 +461,17 @@ func (d *docs) check(p *Page) {
 	}
 	p.Issues = d.format(p.Format).Check(text)
 	if p.Lang == "" {
-		if un := missing(flags(text), d.flags); len(un) > 0 {
-			p.Warnings = []string{"no source mentions " + strings.Join(un, ", ")}
+		opts := options(text)
+		un := missing(opts, d.flags)
+		if len(un) > 0 {
+			p.Warnings = append(p.Warnings, "no source mentions "+strings.Join(un, ", "))
+		}
+		// Other sources may describe another version. An article may name
+		// other programs' options, the other formats are about this one.
+		if len(d.ref) > 0 && p.Format != "wiki" {
+			if odd := missing(missing(opts, d.ref), un); len(odd) > 0 {
+				p.Warnings = append(p.Warnings, "the man and info pages of the installed version do not have "+strings.Join(odd, ", "))
+			}
 		}
 	} else if orig, err := d.read(Page{File: d.format(p.Format).File(d.name)}); err == nil {
 		if orig == text {
@@ -476,7 +521,11 @@ func (d *docs) write(ctx context.Context, pages []Page, rep *DocsReport) error {
 		if err := d.writeSources(); err != nil {
 			return err
 		}
+		restore := d.guard(todo)
 		last = d.ask(ctx, todo)
+		if err := restore(); err != nil {
+			return err
+		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -488,6 +537,32 @@ func (d *docs) write(ctx context.Context, pages []Page, rep *DocsReport) error {
 				d.check(&pages[i])
 			}
 		}
+	}
+}
+
+// guard remembers every page but those in todo. The function it returns puts
+// back what an agent changed or removed although it was not asked to.
+func (d *docs) guard(todo []Page) func() error {
+	was := map[string]string{}
+	for _, p := range d.pages {
+		if slices.ContainsFunc(todo, func(t Page) bool { return t.File == p.File }) {
+			continue
+		}
+		if text, err := d.read(p); err == nil {
+			was[d.path(p)] = text
+		}
+	}
+	return func() error {
+		for path, text := range was {
+			if b, err := os.ReadFile(path); err == nil && string(b) == text {
+				continue
+			}
+			note(d.job.OnEvent, false, "restored", filepath.Base(path))
+			if err := writeFile(path, []byte(text)); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 }
 
@@ -535,11 +610,11 @@ func (d *docs) agentTask(todo []Page) string {
 	var b strings.Builder
 	lang := todo[0].Lang
 	if lang == "" {
-		fmt.Fprintf(&b, "Write documentation about %s in English. First read every file in sources/ completely (%s); large ones in parts. They are your only source of facts: leave out what they do not support, and never invent options, commands or files.\n", d.topicName(), d.corpusFiles())
+		fmt.Fprintf(&b, "Write documentation about %s in English. First read every file in sources/ completely (%s); large ones in parts. They are your only source of facts: leave out what they do not support, and never invent options, commands or files. Where they disagree, man-* and info-* describe the installed version and win over tldr, cheat sheets, wikis and research.\n", d.topicName(), d.corpusFiles())
 	} else {
 		fmt.Fprintf(&b, "Translate documentation about %s into %s. Read each original completely, then write its full translation: same structure, nothing left out or added. Keep commands, options, paths, file names, {{placeholders}}, roff macros and section names after .SH NAME, SYNOPSIS and DESCRIPTION unchanged.\n", d.topicName(), languageName(lang))
 	}
-	b.WriteString("\nWrite these files, creating or fixing them, and change nothing else:\n")
+	b.WriteString("\nWrite these files, creating or fixing them, and change nothing else. Write one file per reply, so that no reply gets too long:\n")
 	for _, p := range todo {
 		f := d.format(p.Format)
 		fmt.Fprintf(&b, "\n## out/%s\n", filepath.ToSlash(p.File))
@@ -582,7 +657,7 @@ func (d *docs) message(ctx context.Context, p Page, role string) provider.Reques
 	}
 	r := provider.Request{Role: role, Driver: d.job.Driver}
 	if p.Lang == "" {
-		r.Prompt = fmt.Sprintf("Write this documentation file about %s in English, using only facts from the context.\nFormat: %s\n", d.topicName(), f.Rules)
+		r.Prompt = fmt.Sprintf("Write this documentation file about %s in English, using only facts from the context. Where the sources disagree, man-* and info-* describe the installed version and win over the others.\nFormat: %s\n", d.topicName(), f.Rules)
 	} else {
 		r.Prompt = fmt.Sprintf("Translate the file in the context into %s. Same structure, nothing left out; keep commands, options, paths, {{placeholders}} and roff macros unchanged.\nFormat: %s\n", languageName(p.Lang), f.Rules)
 	}
@@ -686,6 +761,7 @@ func (d *docs) save(p Page, text string) error {
 		return nil // a new version would only fill its history
 	}
 	t := d.target
+	t.Docs, t.Files = nil, t.Files[:min(len(t.Files), 200)] // target.json is an index, not a copy
 	_, err := d.e.Wiki.Put(wiki.Entry{Slug: d.slug(), Target: t.Name, Kind: string(t.Kind), Path: t.Path,
 		Recipe: rec, Driver: d.job.Driver, TargetInfo: &t}, text)
 	return err

@@ -117,10 +117,10 @@ Chains see the target directory and may change it under `write`. Progress events
 
 `interlace deep` runs long jobs unattended. Interlace gathers the inputs and checks the results in code; the AI is asked again, with the reasons, until every check passes or two rounds in a row bring no progress (exit code 1, with a list of what is missing). The same command again goes on where the last run ended.
 
-- **`deep docs TOPIC [NOTES]`**: reads tldr, man, info, cheat.sh, the Arch wiki, a project's documents, `--source FILE` and, with `--research`, the web; then one agent run without limits (`--steps`, `--max-time` set them) writes `NAME.1`, `NAME.tldr.md`, `NAME.cheat`, `acronyms.NAME` (wtf) and `NAME.wiki.md`. `--lang pl,de` (or `all`) adds translations, `-o DIR` copies the pages, `--save` stores them in the wiki. Options that no source mentions are reported, so read the warnings before publishing.
+- **`deep docs TOPIC [NOTES]`**: reads tldr, man, info, cheat.sh, the Arch wiki, a project's documents, `--source FILE` and, with `--research`, the web; then one agent run without limits (`--steps`, `--max-time` set them) writes `NAME.1`, `NAME.tldr.md`, `NAME.cheat`, `acronyms.NAME` (wtf) and `NAME.wiki.md`. `--lang pl,de` (or `all`) adds translations, `--name` sets the name used in titles and file names, `-o DIR` copies the pages, `--save` stores them in the wiki. Options that no source, or not the installed man page, mentions are reported, so read the warnings before publishing.
 - **`deep locales FILE.json --to LANGS`**: adds the missing strings to `<lang>.json`, never changes existing ones, and refuses translations that lose a format verb or placeholder. `--keys` is for catalogs whose keys are the original text.
 
-`-n` shows the plan without asking the AI. Everything read is sent to the AI provider.
+`-n` shows the plan without asking the AI. Everything read is sent to the AI provider; project files that look secret or that git ignores are left out.
 
 ## Pipeline
 

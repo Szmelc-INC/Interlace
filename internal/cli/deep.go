@@ -117,7 +117,9 @@ translated; existing translations are never changed. A translation counts only
 with the same format verbs (%s, %[1]d) and {placeholders} as the original.
 
 NOTES tell the AI about terminology or tone. The files go to -o DIR, else to
-the workspace. They are saved after every message to the AI.`,
+the workspace. They are saved after every
+message to the AI, with sorted keys and an indentation of two spaces. Lists and
+other values that are not strings are copied as they are.`,
 		Example: `  interlace deep locales locales/en.json --to pl,de -o locales
   interlace deep locales en.json --to all "address the user informally"
   interlace deep locales internal/i18n/locales/pl.json --keys --to de -o internal/i18n/locales`,

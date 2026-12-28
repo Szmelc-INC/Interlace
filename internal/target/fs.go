@@ -146,14 +146,22 @@ func expandHome(p string) string {
 	return p
 }
 
-// Secret reports whether a file name looks like it holds credentials; such
-// files are never read for an AI.
-func Secret(name string) bool { return secret(filepath.Base(name)) }
+// Secret reports whether any part of a relative path looks like it holds
+// credentials (secrets/prod.txt too); such files are never read for an AI.
+func Secret(rel string) bool {
+	for _, part := range strings.Split(filepath.ToSlash(rel), "/") {
+		if secret(part) {
+			return true
+		}
+	}
+	return false
+}
 
 func secret(name string) bool {
 	n := strings.ToLower(name)
 	return strings.HasPrefix(n, ".env") || strings.Contains(n, "secret") ||
 		strings.Contains(n, "credential") || strings.Contains(n, "token") ||
+		strings.Contains(n, "password") || strings.Contains(n, "passwd") ||
 		strings.HasPrefix(n, "id_rsa") || strings.HasPrefix(n, "id_ed25519") ||
 		strings.HasSuffix(n, ".pem") || strings.HasSuffix(n, ".key") ||
 		strings.HasSuffix(n, ".p12") || strings.HasSuffix(n, ".pfx") || strings.HasSuffix(n, ".kdbx")
