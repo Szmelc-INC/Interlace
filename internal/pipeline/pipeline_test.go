@@ -98,6 +98,9 @@ func TestChecks(t *testing.T) {
 			t.Errorf("%q accepted: %v", req, bad)
 		}
 	}
+	if len(checkMan(strings.Replace(good["man"], "DEMO", "NAME", 1))) == 0 {
+		t.Error("template name accepted")
+	}
 	if got := strings.Join(flags(`\fB\-\-all\fR, --no-x=1 a--b --all`), " "); got != "--all --no-x" {
 		t.Errorf("flags: %s", got)
 	}
@@ -203,6 +206,17 @@ func TestDocsWithoutAgent(t *testing.T) {
 	rep, err := Docs(context.Background(), newEngine(t, p), DocsJob{Topic: project(t), Formats: []string{"tldr"}})
 	if err != nil || !rep.Pages[0].OK {
 		t.Fatalf("%v %+v", err, rep)
+	}
+}
+
+func TestDocsProjectSources(t *testing.T) {
+	d := project(t)
+	_ = os.MkdirAll(filepath.Join(d, "docs"), 0o755)
+	_ = os.WriteFile(filepath.Join(d, "docs", "config.md"), []byte("# Config"), 0o644)
+	_ = os.WriteFile(filepath.Join(d, "docs", "tokens.md"), []byte("hunter2"), 0o644)
+	rep, err := Docs(context.Background(), newEngine(t, &asker{}), DocsJob{Topic: d, Name: "Other", Formats: []string{"man"}, Plan: true})
+	if err != nil || strings.Join(rep.Sources, " ") != "readme.md docs-config.md" || rep.Pages[0].File != "other.1" {
+		t.Errorf("%v %+v", err, rep)
 	}
 }
 

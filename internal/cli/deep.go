@@ -83,6 +83,7 @@ agents are asked page by page, with sources cut to --max-chars.`,
 		},
 	}
 	f := c.Flags()
+	f.StringVar(&j.Name, "name", "", "name of the subject in titles and file names (default: that of TOPIC)")
 	f.StringSliceVarP(&j.Formats, "format", "f", nil, "formats to write: "+strings.Join(pipeline.FormatIDs(), ", ")+" (default all)")
 	f.StringSliceVarP(&j.Langs, "lang", "l", nil, "also translate every page into these languages: codes, or all for the common ones")
 	f.StringArrayVar(&j.Sources, "source", nil, "also read this file (repeatable)")

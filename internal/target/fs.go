@@ -146,6 +146,10 @@ func expandHome(p string) string {
 	return p
 }
 
+// Secret reports whether a file name looks like it holds credentials; such
+// files are never read for an AI.
+func Secret(name string) bool { return secret(filepath.Base(name)) }
+
 func secret(name string) bool {
 	n := strings.ToLower(name)
 	return strings.HasPrefix(n, ".env") || strings.Contains(n, "secret") ||

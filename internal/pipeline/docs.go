@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -25,6 +26,7 @@ type DocsJob struct {
 	// Topic is a directory, a file, a program or any other name a
 	// documentation reader may know.
 	Topic    string
+	Name     string   // name in file names and titles; empty: the target's
 	Formats  []string // Formats IDs; none: all
 	Langs    []string // also translate every page into these
 	Notes    string   // extra wishes for the AI
@@ -226,7 +228,10 @@ func (d *docs) resolve(ctx context.Context) error {
 	}
 	d.target = t
 	base := t.Name
-	if t.Kind == target.KindFile {
+	if n := strings.TrimSpace(d.job.Name); n != "" {
+		d.target.Name, base = n, n
+	}
+	if t.Kind == target.KindFile && d.job.Name == "" {
 		base = strings.TrimSuffix(base, filepath.Ext(base))
 	}
 	d.name = strings.Trim(notName.ReplaceAllString(strings.ToLower(base), "-"), "-.")
@@ -293,6 +298,7 @@ func (d *docs) gather(ctx context.Context) error {
 		}
 		add(doc.Source, doc.Text)
 	}
+	d.projectDocs(add)
 	if d.job.Research && !d.job.Plan {
 		if text, err := d.research(ctx); err != nil {
 			note(on, false, "research", err.Error())
@@ -310,6 +316,29 @@ func (d *docs) gather(ctx context.Context) error {
 		return nil
 	}
 	return d.writeSources()
+}
+
+var docFile = regexp.MustCompile(`(?i)\.(md|markdown|rst|adoc|org|txt|[1-8])$`)
+
+// projectDocs adds the documents of a directory that the detector, which
+// knows only the usual names, left out (docs/*.md, man pages, …).
+func (d *docs) projectDocs(add func(name, text string)) {
+	if d.target.Kind != target.KindDir {
+		return
+	}
+	for _, f := range d.target.Files {
+		if !docFile.MatchString(f) || target.Secret(f) ||
+			slices.ContainsFunc(d.target.Docs, func(t target.Doc) bool { return t.Source == f }) {
+			continue
+		}
+		p := filepath.Join(d.target.Path, f)
+		if st, err := os.Lstat(p); err != nil || !st.Mode().IsRegular() || st.Size() > maxSource {
+			continue
+		}
+		if b, err := os.ReadFile(p); err == nil && !bytes.Contains(b, []byte{0}) {
+			add(f, string(b))
+		}
+	}
 }
 
 func (d *docs) topicName() string { return strings.TrimSpace(d.target.Name) }

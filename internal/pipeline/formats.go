@@ -33,7 +33,7 @@ func (f Format) File(name string) string { return strings.Replace(f.Pattern, "NA
 var Formats = []Format{
 	{
 		ID: "man", About: "man page (roff)", Pattern: "NAME.1", Fence: "roff", Check: checkMan,
-		Rules: "A man page in roff with the classic man macros, ready for `man -l`. First line: .TH NAME 1. Sections with .SH: NAME (one line `name \\- summary`), SYNOPSIS, DESCRIPTION, OPTIONS (.TP per option), then COMMANDS, FILES, ENVIRONMENT, EXIT STATUS, EXAMPLES and SEE ALSO where the sources support them. Section names stay in English. Escape literal hyphens of options as \\-. Never use .so, .sy, .pi or .open.",
+		Rules: "A man page in roff with the classic man macros, ready for `man -l`. First line: .TH, the name of the subject in capitals, the section number (1 for commands). Use only man macros (.TP, .B, .I, .BR, .PP, .EX), no mdoc ones such as .Xr or .Nm. Sections with .SH: NAME (one line `name \\- summary`), SYNOPSIS, DESCRIPTION, OPTIONS (.TP per option), then COMMANDS, FILES, ENVIRONMENT, EXIT STATUS, EXAMPLES and SEE ALSO where the sources support them. Section names stay in English. Escape literal hyphens of options as \\-. Never use .so, .sy, .pi or .open.",
 	},
 	{
 		ID: "tldr", About: "tldr-pages entry", Pattern: "NAME.tldr.md", Check: checkTLDR,
@@ -85,6 +85,7 @@ var (
 	// Requests that read files or run programs when the page is shown.
 	roffUnsafe = regexp.MustCompile(`(?m)^[.'][ \t]*(so|sy|pi|open|opena|mso|cf|trf|pso)\b`)
 	roffHead   = regexp.MustCompile(`(?m)^\.TH[ \t]+\S+[ \t]+\S+`)
+	roffTitle  = regexp.MustCompile(`(?m)^\.TH[ \t]+"?NAME\b`)
 	roffFont   = regexp.MustCompile(`\\f(\[[^\]]*\]|\(..|.)`)
 	wtfLine    = regexp.MustCompile(`^\S[^\t]*\t+\S`)
 	flagRe     = regexp.MustCompile(`(?:^|[^\w-])(--[A-Za-z0-9][A-Za-z0-9-]*)`)
@@ -93,7 +94,9 @@ var (
 func checkMan(s string) []string {
 	var bad []string
 	if !roffHead.MatchString(s) {
-		bad = append(bad, "no `.TH NAME 1` line")
+		bad = append(bad, "no line `.TH`, name, section number")
+	} else if roffTitle.MatchString(s) {
+		bad = append(bad, "the .TH line says NAME instead of the name of the subject")
 	}
 	for _, sec := range []string{"NAME", "SYNOPSIS", "DESCRIPTION"} {
 		if !regexp.MustCompile(`(?m)^\.SH[ \t]+"?` + sec + `"?[ \t]*$`).MatchString(s) {
