@@ -9,7 +9,7 @@ Command groups (frozen in slice 1):
 | group | meaning                                   | commands |
 |-------|-------------------------------------------|----------|
 | read  | input-reading: reads and processes        | ask explain use guide develop inspect compose skills recipes pages history prompts |
-| write | output-writing: produces or stores        | readme man tldr skill completions wiki edit |
+| write | output-writing: produces or stores        | readme man tldr skill completions wiki edit deep |
 | exec  | managing-execution: runs and manages      | agent chain tui drivers config env locales version completion help |
 
 | id | slice | deps | paths | done when |
@@ -21,6 +21,7 @@ Command groups (frozen in slice 1):
 | 5 ✓ | TUI runs: `:agent`/`:runner`/`:role`/`:context`/`:system`/`:policy` in Chat with streamed events; Library sources WrAPI runs (log, ctrl+x stop, ctrl+r resume, live refresh) and WrAPI history | 2, 4 | internal/provider/runs.go, internal/library/runs.go, internal/tui | race-tested fake provider; live runs + agent |
 | 6 ✓ | Library sources: system `man`, tldr cache, WrAPI chains, prompts (runs and WrAPI history came with 5) | 2, 4 | internal/library/ | each source lists + previews |
 | 6b | Leftovers: drivers source, background start (`wrapi agent/chain start`) from the TUI with `log -f` follow and history recording on done, `--fn` flag, `digest` runner for targets over `max_chars` | 5 | internal/library, internal/provider, internal/engine | fake + live |
+| 6c ✓ | Deep jobs: `interlace deep docs` (sources → agent → checks → repair, all formats, translations) and `deep locales` (JSON catalogs), `--steps 0`/`--max-time` for agents | 2, 6 | internal/pipeline, internal/cli/deep.go | fake-provider tests; live run |
 | 7 ✓ | i18n catalogs: `pl` pack, all CLI/TUI strings through `T`, `interlace locales`, `answer_language` in the role | 1 | internal/i18n/locales/, internal/compose | `INTERLACE_LANG=pl interlace --help` is Polish |
 | 8 ✓ | Configurability: keymap, layout, theme presets, `config get/set/edit/init`, TUI Settings editing | 4 | internal/config, internal/tui | rebinding a key works |
 | 9 | UX polish: translate flag usages (cobra), `interlace locales template` (keys for a new pack), multiline input, input history (↑), fuzzy filter, toasts, OSC52 copy, save/export, help from keymap, empty states, onboarding | 4, 8 | internal/tui | manual run |

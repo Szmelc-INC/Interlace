@@ -78,6 +78,9 @@ wrapi start                                   # WrAPI on 127.0.0.1:8787
 ./interlace pages                             # list stored pages; `pages SLUG RECIPE` prints one
 ./interlace history -n 10                     # past jobs; `history ID` prints one
 ./interlace agent . "add a --verbose flag" -p exec   # a WrAPI agent works on the directory
+./interlace agent . "port this to Go" -p exec --steps 0  # no reply or time limit (--max-time 4h sets one)
+./interlace deep docs rsync --lang pl -o docs # read everything about it, write man, tldr, cheat, wtf and wiki pages
+./interlace deep locales en.json --to pl,de -o locales  # translate a whole message catalog
 ./interlace edit . "fix the typo in README" -p write # edit = agent that may change files
 ./interlace chain run council . "is this design sound?"  # WrAPI chains (`chain`, `chain show NAME`)
 ./interlace explain . --runner chain:council --role reviewer  # any recipe via ask, agent or chain:NAME
@@ -96,7 +99,7 @@ The TUI has three views: **Chat** (f2) asks about the target, **Library** (f3) b
 | Group | Meaning | Commands |
 |---|---|---|
 | **read** | input-reading: reads and processes | ask, explain, use, guide, develop, doc, inspect, compose, skills, recipes, pages, history, prompts |
-| **write** | output-writing: produces or stores | readme, man, tldr, skill, completions, wiki, edit |
+| **write** | output-writing: produces or stores | readme, man, tldr, skill, completions, wiki, edit, deep |
 | **exec** | managing-execution: runs and manages | agent, chain, drivers, integrations, config, env, locales, tui, version, completion |
 
 Recipes carry their group (`recipe.Group`) and a runner: `ask` (one message), `agent` (`wrapi agent` works on the target directory) or `chain:NAME` (`wrapi chain run`). `--runner` overrides it for any recipe; a provider without agents or chains falls back to ask with a note. The policy decides what an agent may do:
@@ -109,6 +112,15 @@ Recipes carry their group (`recipe.Group`) and a runner: `ask` (one message), `a
 | full | commands may also use the network |
 
 Chains see the target directory and may change it under `write`. Progress events stream to stderr (`-q` hides them); `--role`, `--context`, `--system` pick WrAPI prompts, `-i NAME=VALUE` sets chain inputs. See [ROADMAP.md](ROADMAP.md) for what comes next.
+
+## Deep jobs
+
+`interlace deep` runs long jobs unattended. Interlace gathers the inputs and checks the results in code; the AI is asked again, with the reasons, until every check passes or two rounds in a row bring no progress (exit code 1, with a list of what is missing). The same command again goes on where the last run ended.
+
+- **`deep docs TOPIC [NOTES]`**: reads tldr, man, info, cheat.sh, the Arch wiki, a project's documents, `--source FILE` and, with `--research`, the web; then one agent run without limits (`--steps`, `--max-time` set them) writes `NAME.1`, `NAME.tldr.md`, `NAME.cheat`, `acronyms.NAME` (wtf) and `NAME.wiki.md`. `--lang pl,de` (or `all`) adds translations, `-o DIR` copies the pages, `--save` stores them in the wiki. Options that no source mentions are reported, so read the warnings before publishing.
+- **`deep locales FILE.json --to LANGS`**: adds the missing strings to `<lang>.json`, never changes existing ones, and refuses translations that lose a format verb or placeholder. `--keys` is for catalogs whose keys are the original text.
+
+`-n` shows the plan without asking the AI. Everything read is sent to the AI provider.
 
 ## Pipeline
 
@@ -125,6 +137,7 @@ input ─▶ target.Inspect ─▶ skill.Select ─▶ compose.Build ─▶ poli
 | `internal/policy` | `read < write < exec < full` |
 | `internal/provider` | `Provider` registry: `wrapi` (native `/v1/ask`; chains, agents, prompts through the `wrapi` program, JSONL events), `openai`, `ollama`, `dry` |
 | `internal/engine` | `Plan` / `Execute` / `Run`, the only API the CLI and TUI use |
+| `internal/pipeline` | `Docs`, `Locales`: gather → AI → check → repair on top of the engine; a new format is a row of `Formats` |
 | `internal/history` | Every job that reached a provider, `~/.local/share/interlace/history.jsonl` |
 | `internal/i18n` | `T("English text")` with locale packs: built-in `pl`, user `~/.config/interlace/locales/<lang>.json` |
 | `internal/wiki` | Local knowledge base (`~/.local/share/interlace/wiki`: `index.json`, `<slug>/<recipe>.md`, history) |

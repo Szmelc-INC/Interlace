@@ -1,8 +1,9 @@
 progress: 8/11 (11 packaging part done)
-last_touched: packaging/arch/PKGBUILD, internal/library/system_test.go, .github/workflows/ci.yml, .github/workflows/release.yml, .gitignore, cmd/interlace/main.go, internal/cli/info.go, internal/config/config.go, internal/config/edit.go, internal/config/edit_test.go, internal/provider/wrapicli.go, internal/i18n/locales/pl.json, README.md, ROADMAP.md, STATUS.md
+last_touched: internal/pipeline/pipeline.go, internal/pipeline/formats.go, internal/pipeline/docs.go, internal/pipeline/locales.go, internal/cli/deep.go, internal/cli/recipes.go, internal/provider/wrapicli.go, internal/engine/runner.go, README.md, LLM-DOCS.md, ROADMAP.md
 
 ## DONE
 - 1–8.
+- 6c: `internal/pipeline`, `interlace deep docs|locales`, agent `--steps 0`; tests + live runs.
 - 11 (packaging): public repo, SAUR PKGBUILD from `v*` tags, Core catalog + release `.exe`, Windows fixes + CI job. Gate green, `.exe` ran under wine.
 
 ## NEXT

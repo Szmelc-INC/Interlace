@@ -20,6 +20,20 @@ Compact reference for agents (and people) on how Interlace reads existing docume
 - Exit code 1 and `no documentation found` when no reader has the page; reader failures (timeouts) are warnings on stderr.
 - TUI (f3 Library): each reader is a source in the sidebar. Type a name: the last row `?` looks it up by name, even if the list does not hold it. Online readers fetch only after enter.
 
+## Writing documentation (AI)
+
+`interlace deep docs TOPIC` feeds every page the readers find to an agent, which writes the formats below; code checks each file and sends failures back.
+
+| `--format` | File | Checked for |
+|---|---|---|
+| `man` | `NAME.1` (roff) | `.TH`, NAME/SYNOPSIS/DESCRIPTION, no file or command requests, groff warnings (when groff is installed) |
+| `tldr` | `NAME.tldr.md` | title, description, 3 to 8 examples with one command each |
+| `cheat` | `NAME.cheat` (cheat, cheat.sh) | at least 5 `# comment` + command groups, no fences |
+| `wtf` | `acronyms.NAME` (`wtf -f FILE TERM`) | `ACRONYM<TAB>meaning` lines |
+| `wiki` | `NAME.wiki.md` | title, at least 4 sections, closed fences, length |
+
+`-n` plan only, `-l pl,de` translations in `pl/`, `de/`, `-o DIR`, `--force`, `--fresh`, `--save`, `--json`. Exit code 1: something is missing; run it again to go on.
+
 ## Completions
 
 `interlace completion bash|zsh|fish|powershell` (installed by the PKGBUILD and flake). `doc` completes NAME from the local tldr page cache and `-s/--source` from the reader IDs.
