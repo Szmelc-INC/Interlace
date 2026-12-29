@@ -93,6 +93,7 @@ type model struct {
 	progress []string          // agent/chain events of the latest job
 	evCh     chan provider.Event
 	answer   string
+	title    string // the running job, over its progress
 }
 
 // eventMsg carries one agent or chain event; ch delivers the next one.
@@ -123,6 +124,7 @@ type resultMsg struct {
 	res engine.Result
 	err error
 	dur time.Duration
+	ch  chan provider.Event
 }
 
 func newModel(ctx context.Context, e *engine.Engine, input string) *model {
@@ -156,17 +158,28 @@ func (m *model) inspect() tea.Cmd {
 	}
 }
 
-func (m *model) runJob(question string) tea.Cmd {
+// begin prepares the model for a job that sends events to on until it
+// closes the channel.
+func (m *model) begin(title string) (context.Context, chan provider.Event, provider.OnEvent) {
 	ch := make(chan provider.Event, 256)
-	j := engine.Job{Recipe: m.recipe, Input: m.input, Question: question, Runner: m.runner, Steering: m.steer,
-		OnEvent: func(e provider.Event) {
-			select {
-			case ch <- e:
-			default: // never block the run on a slow screen
-			}
-		}}
 	ctx, cancel := context.WithCancel(m.ctx)
-	m.cancel, m.busy, m.errMsg, m.progress, m.evCh = cancel, true, "", nil, ch
+	m.cancel, m.busy, m.errMsg, m.progress, m.evCh, m.title = cancel, true, "", nil, ch, title
+	return ctx, ch, func(e provider.Event) {
+		select {
+		case ch <- e:
+		default: // never block the run on a slow screen
+		}
+	}
+}
+
+func (m *model) runJob(question string) tea.Cmd {
+	if m.busy {
+		m.errMsg = i18n.T("a job is running (esc cancels it)")
+		return nil
+	}
+	ctx, ch, on := m.begin(m.recipe + " · " + m.runLabel())
+	j := engine.Job{Recipe: m.recipe, Input: m.input, Question: question, Runner: m.runner, Steering: m.steer, OnEvent: on}
+	cancel := m.cancel
 	m.status = fmt.Sprintf("%s · %s", m.recipe, m.e.Provider.Name())
 	dry, driver := m.dry, m.driver
 	return tea.Batch(m.spin.Tick, waitEvent(ch), func() tea.Msg {
@@ -175,15 +188,15 @@ func (m *model) runJob(question string) tea.Cmd {
 		start := time.Now()
 		pl, err := m.e.Plan(ctx, j)
 		if err != nil {
-			return resultMsg{err: err}
+			return resultMsg{err: err, ch: ch}
 		}
 		if dry {
 			md := fmt.Sprintf("# Role\n\n%s\n\n# Context\n\n%s\n\n# Task\n\n%s", pl.Prompt.Role, pl.Prompt.Context, pl.Prompt.Task)
-			return resultMsg{res: engine.Result{Plan: pl, Answer: provider.Answer{Text: md, Driver: "dry"}}, dur: time.Since(start)}
+			return resultMsg{res: engine.Result{Plan: pl, Answer: provider.Answer{Text: md, Driver: "dry"}}, dur: time.Since(start), ch: ch}
 		}
 		pl.Job.Driver = driver
 		res, err := m.e.Execute(ctx, pl)
-		return resultMsg{res: res, err: err, dur: time.Since(start)}
+		return resultMsg{res: res, err: err, dur: time.Since(start), ch: ch}
 	})
 }
 
@@ -225,7 +238,12 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.doc = m.targetDoc()
 		}
 		m.render()
+	case deepMsg:
+		m.deepDone(msg)
 	case resultMsg:
+		if msg.ch != m.evCh {
+			return m, nil // cancelled, and another job has begun
+		}
 		m.busy = false
 		if msg.err != nil {
 			if m.ctx.Err() == nil && msg.err != context.Canceled {
@@ -254,7 +272,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.progress = append(m.progress, library.EventLine(msg.e))
 		if m.busy {
-			m.doc = "# " + m.recipe + " · " + m.runLabel() + "\n\n" + strings.Join(m.progress, "\n")
+			m.doc = "# " + m.title + "\n\n" + strings.Join(m.progress, "\n")
 		} else {
 			m.doc = m.resultDoc()
 		}
@@ -505,6 +523,9 @@ func (m *model) command(line string) tea.Cmd {
 		}
 		m.e.Policy = lvl
 		m.status = i18n.T("policy %s for this session", lvl)
+	case "deep":
+		_, rest, _ := strings.Cut(strings.TrimSpace(line), "deep")
+		return m.deepCommand(rest)
 	case "inspect", "i":
 		m.doc = m.targetDoc()
 		m.render()
@@ -569,6 +590,8 @@ func (m *model) paletteItems() []item {
 		item{":driver", i18n.T("use another WrAPI driver (empty = default)"), ":driver "},
 		item{":runner", i18n.T("ask, agent or chain:NAME for enter"), ":runner "},
 		item{":agent", i18n.T("let an agent work on the target now"), ":agent "},
+		item{":deep docs", i18n.T("Read everything about a topic, then write man, tldr, cheat sheet, wtf and wiki pages"), ":deep docs "},
+		item{":deep locales", i18n.T("Translate a whole message catalog (JSON, YAML, gettext, Fluent) into other languages"), ":deep locales "},
 		item{":role", i18n.T("WrAPI role prompt for agents and chains"), ":role "},
 		item{":policy", i18n.T("read, write, exec or full for this session"), ":policy "},
 		item{":runs", i18n.T("WrAPI agent and chain runs"), ":runs"},
@@ -736,6 +759,8 @@ var commandHelp = [][2]string{
 	{":role :context …", "WrAPI prompts for agents and chains (:system too)"},
 	{":policy LEVEL", "read, write, exec, full for this session"},
 	{":agent TASK", "an agent works on the target (events stream here)"},
+	{":deep docs [T]", "write every kind of documentation (-f FORMATS -l LANGS -o DIR)"},
+	{":deep locales F", "translate a message catalog (--to LANGS -o DIR)"},
 	{":view NAME", "chat, library, settings (:history :runs :wiki :man :tldr)"},
 	{":set KEY VALUE", "change the user config (:unset KEY, :edit)"},
 	{":inspect :skills …", "also :recipes :integrations :help :q"},

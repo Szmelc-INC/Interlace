@@ -79,7 +79,7 @@
   "Sources": "Źródła",
   "Status of the Szmelc tools Interlace works with (wrapi, szmelc-router, agentic, szmelc, szmelc-code)": "Stan narzędzi Szmelc, z którymi współpracuje Interlace (wrapi, szmelc-router, agentic, szmelc, szmelc-code)",
   "Steps": "Kroki",
-  "Translate a whole JSON message catalog into other languages": "Przetłumacz cały katalog komunikatów JSON na inne języki",
+  "Translate a whole message catalog (JSON, YAML, gettext, Fluent) into other languages": "Przetłumacz cały katalog komunikatów (JSON, YAML, gettext, Fluent) na inne języki",
   "Type a question and press **enter**, or **tab** for the palette (`:explain`, `:tldr`, `:skill`, …).": "Wpisz pytanie i naciśnij **enter** lub **tab**, aby otworzyć paletę (`:explain`, `:tldr`, `:skill`, …).",
   "UI language (en, pl, …); else LC_ALL, LC_MESSAGES, LANG": "język interfejsu (en, pl, …); w przeciwnym razie LC_ALL, LC_MESSAGES, LANG",
   "Universal agentic interface layer: teach any AI any software": "Uniwersalna warstwa agentowa: naucz dowolne AI dowolnego oprogramowania",
@@ -103,6 +103,7 @@
   "Write a tldr-pages entry": "Napisz wpis tldr-pages",
   "Write a zsh completion script": "Utwórz skrypt uzupełniania poleceń dla zsh",
   "Write an Agent Skill (SKILL.md) that teaches agents the target": "Napisz Agent Skill (SKILL.md), który uczy agentów obsługi celu",
+  "a job is running (esc cancels it)": "trwa już zadanie (esc je przerywa)",
   "also :recipes :integrations :help :q": "także :recipes :integrations :help :q",
   "an agent works on the target (events stream here)": "agent pracuje na celu (strumień zdarzeń tutaj)",
   "ask anything about the target · : for commands · %s help": "pytaj o cokolwiek dotyczącego celu · : polecenia · %s pomoc",
@@ -191,12 +192,15 @@
   "tldr pages": "strony tldr",
   "toggle dry run": "przełącz tryb dry run",
   "toggle dry run (show the request)": "przełącz tryb próbny (pokaż żądanie)",
+  "translate a message catalog (--to LANGS -o DIR)": "przetłumacz katalog komunikatów (--to JĘZYKI -o KATALOG)",
   "turns": "tury",
   "type to filter · %s/%s select · %s/%s source · %s open · %s use in chat": "pisz, by filtrować · %s/%s wybór · %s/%s źródło · %s otwórz · %s użyj w czacie",
   "type to filter · ↑↓ · enter · esc": "pisz, aby filtrować · ↑↓ · enter · esc",
   "unknown view %q (chat, library, settings)": "nieznany widok %q (chat, library, settings)",
+  "usage: :deep docs [TOPIC] [NOTES] [-f FORMATS] [-l LANGS] [-o DIR] · :deep locales FILE --to LANGS [-o DIR]": "użycie: :deep docs [TEMAT] [UWAGI] [-f FORMATY] [-l JĘZYKI] [-o KATALOG] · :deep locales PLIK --to JĘZYKI [-o KATALOG]",
   "use another WrAPI driver (empty = default)": "użyj innego sterownika WrAPI (puste = domyślny)",
   "use the Library item in Chat": "użyj elementu Biblioteki w czacie",
   "workspace %s": "katalog roboczy %s",
-  "wrapi program for chains, agents and prompts": "program wrapi dla łańcuchów, agentów i promptów"
+  "wrapi program for chains, agents and prompts": "program wrapi dla łańcuchów, agentów i promptów",
+  "write every kind of documentation (-f FORMATS -l LANGS -o DIR)": "napisz dokumentację w każdym formacie (-f FORMATY -l JĘZYKI -o KATALOG)"
 }
