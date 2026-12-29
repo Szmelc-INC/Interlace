@@ -254,6 +254,33 @@ func TestDocsProjectSources(t *testing.T) {
 	}
 }
 
+// The page belongs where the source has it.
+func TestDocsSection(t *testing.T) {
+	d := project(t)
+	_ = os.MkdirAll(filepath.Join(d, "man"), 0o755)
+	_ = os.WriteFile(filepath.Join(d, "man", "demo.8"), []byte(".TH DEMO 8"), 0o644)
+	_ = os.WriteFile(filepath.Join(d, "man", "other.5"), []byte(".TH OTHER 5"), 0o644)
+	plan := func(sec string) (DocsReport, error) {
+		return Docs(context.Background(), newEngine(t, &asker{}), DocsJob{Topic: d, Section: sec, Formats: []string{"man"}, Plan: true})
+	}
+	for sec, want := range map[string]string{"": "demo.8", "3P": "demo.3p"} {
+		if rep, err := plan(sec); err != nil || rep.Pages[0].File != want {
+			t.Errorf("section %q: %v %+v", sec, err, rep)
+		}
+	}
+	if _, err := plan("../1"); err == nil {
+		t.Error("path accepted as a section")
+	}
+	for text, ok := range map[string]bool{".TH DEMO 8 x": true, `.TH "DE MO" "8"`: true, ".TH DEMO 1": false} {
+		if bad := checkSection(text, "8"); (len(bad) == 0) != ok {
+			t.Errorf("%s: %v", text, bad)
+		}
+	}
+	if r := Formats[0].rules("8"); !strings.Contains(r, "section number 8") || strings.Contains(r, "SECTION") {
+		t.Error(r)
+	}
+}
+
 func TestDocsInput(t *testing.T) {
 	e := newEngine(t, &asker{})
 	ctx := context.Background()
@@ -310,13 +337,13 @@ func TestLocales(t *testing.T) {
 	got, _ := os.ReadFile(filepath.Join(dir, "pl.json"))
 	want := `{
   "a": {
-    "bye": "PL Bye {name}",
-    "hi": "PL Hello %s"
+    "hi": "PL Hello %s",
+    "bye": "PL Bye {name}"
   },
-  "extra": "zostaje",
   "max": 3,
   "old": "Moje",
-  "pad": "  PL <b> "
+  "pad": "  PL <b> ",
+  "extra": "zostaje"
 }
 `
 	if string(got) != want {
@@ -336,17 +363,17 @@ func TestLocalesKeysAndFailure(t *testing.T) {
 		if n > 1 {
 			return "", errors.New("limit reached")
 		}
-		if m := strs(t, r); len(m) != 1 || m["1"] != "Bad" {
+		if m := strs(t, r); len(m) != 1 || m["1"] != "Good" {
 			t.Errorf("keys: %v", m)
 		}
-		return `{"1":"Schlecht"}`, nil
+		return `{"1":"Gut"}`, nil
 	}
 	rep, err := Locales(context.Background(), newEngine(t, p), LocalesJob{File: src, Langs: []string{"de"}, Keys: true, Chunk: 1})
 	if !errors.Is(err, ErrIncomplete) || !strings.Contains(err.Error(), "limit reached") {
 		t.Fatalf("%v", err)
 	}
 	l := rep.Locales[0]
-	if b, _ := os.ReadFile(l.File); !strings.Contains(string(b), `"Bad": "Schlecht"`) || len(l.Missing) != 1 {
+	if b, _ := os.ReadFile(l.File); !strings.Contains(string(b), `"Good": "Gut"`) || len(l.Missing) != 1 {
 		t.Errorf("partial work lost: %s %+v", b, l)
 	}
 }
@@ -362,6 +389,12 @@ func TestBadTranslation(t *testing.T) {
 		{"{{a}} ${b}", "${b} {{a}}", true},
 		{"{a}", "{b}", false},
 		{"a\nb", "a b", false},
+		{"%(user)s has %(n)d", "%(n)d ma %(user)s", true},
+		{"%(user)s", "%(osoba)s", false},
+		{"%1$s of %2$s", "%2$s z %1$s", true},
+		{"%{count} files", "{count} plików", false},
+		{"Hi { $name }", "Cześć {$name}", true},
+		{"Hi { $name }", "Cześć", false},
 	} {
 		if got := badTranslation(c.s, c.t); (got == "") != c.ok {
 			t.Errorf("%q → %q: %q", c.s, c.t, got)

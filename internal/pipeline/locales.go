@@ -6,11 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
+	"io/fs"
 	"path/filepath"
-	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -21,8 +19,8 @@ import (
 	"github.com/Szmelc-INC/Interlace/internal/provider"
 )
 
-// LocalesJob asks for translations of a JSON message catalog: an object of
-// strings, nested as deep as it likes.
+// LocalesJob asks for translations of a message catalog: JSON, YAML, gettext
+// or Fluent (catalogKinds).
 type LocalesJob struct {
 	File  string
 	Langs []string
@@ -31,7 +29,7 @@ type LocalesJob struct {
 	Keys    bool
 	Notes   string // terminology, tone, form of address
 	Driver  string
-	Out     string // directory of the <lang>.json files; empty: the workspace
+	Out     string // directory of the <lang>.EXT files, or a path with {lang}; empty: the workspace
 	Chunk   int    // strings per message (default 40)
 	Plan    bool   // count only; ask no AI
 	OnEvent provider.OnEvent
@@ -77,15 +75,8 @@ func (r LocalesReport) Summary() string {
 const (
 	defaultChunk = 40
 	maxChunkSize = 5000 // characters of source text per message
+	maxHint      = 300
 )
-
-// message is one string of a catalog.
-type message struct {
-	path []string
-	text string // what to translate
-}
-
-func (m message) key() string { return strings.Join(m.path, " › ") }
 
 // Locales translates every string of a catalog that a language does not
 // have yet. Existing translations are never changed, and the file is saved
@@ -109,31 +100,38 @@ func locales(ctx context.Context, e *engine.Engine, j LocalesJob) (LocalesReport
 	if len(langs) == 0 {
 		return rep, errors.New("no languages given")
 	}
-	src, err := readCatalog(j.File)
+	kind, err := kindOf(j.File)
 	if err != nil {
 		return rep, err
 	}
-	msgs := messages(src, nil, j.Keys)
-	if len(msgs) == 0 {
-		return rep, fmt.Errorf("%s: no strings to translate", j.File)
+	src, err := readCatalog(j.File)
+	if err == nil && src.data == nil {
+		err = fmt.Errorf("%s: %w", j.File, fs.ErrNotExist)
+	}
+	if err != nil {
+		return rep, err
 	}
 	abs, err := filepath.Abs(j.File)
 	if err != nil {
 		return rep, err
 	}
-	rep.Dir = j.Out
-	if rep.Dir == "" {
+	out := j.Out
+	if out == "" {
 		d := &docs{}
 		d.target.Name, d.target.Kind, d.target.Path = filepath.Base(j.File), "file", abs
-		rep.Dir = filepath.Join(Dir(), d.slug())
+		out = filepath.Join(Dir(), d.slug())
+	}
+	rep.Dir = out
+	if before, _, ok := strings.Cut(out, langMark); ok {
+		rep.Dir = filepath.Dir(before + "x")
 	}
 	var last error
 	for _, lang := range langs {
-		l := Locale{Lang: lang, File: filepath.Join(rep.Dir, lang+".json"), Total: len(msgs)}
+		l := Locale{Lang: lang, File: localeFile(out, j.File, lang)}
 		if out, err := filepath.Abs(l.File); err == nil && out == abs {
 			return rep, fmt.Errorf("%s is the source catalog itself; leave out %q or choose another directory", l.File, lang)
 		}
-		err := translate(ctx, e, j, src, msgs, &l, &rep.Rounds)
+		err := translate(ctx, e, j, kind, src, &l, &rep.Rounds)
 		rep.Locales = append(rep.Locales, l)
 		if ctx.Err() != nil {
 			return rep, ctx.Err()
@@ -167,120 +165,35 @@ type catalogError struct{ err error }
 func (e *catalogError) Error() string { return e.err.Error() }
 func (e *catalogError) Unwrap() error { return e.err }
 
-func readCatalog(path string) (map[string]any, error) {
-	b, err := os.ReadFile(path)
+func translate(ctx context.Context, e *engine.Engine, j LocalesJob, kind catalogKind, src catalogFile, l *Locale, rounds *int) error {
+	old, err := readCatalog(l.File)
 	if err != nil {
-		return nil, &catalogError{err}
-	}
-	var m map[string]any
-	dec := json.NewDecoder(bytes.NewReader(b))
-	dec.UseNumber()
-	if err := dec.Decode(&m); err != nil {
-		return nil, &catalogError{fmt.Errorf("%s: not a JSON object of strings: %w", path, err)}
-	}
-	return m, nil
-}
-
-func writeCatalog(path string, m map[string]any) error {
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(m); err != nil {
 		return &catalogError{err}
 	}
-	if err := writeFile(path, b.Bytes()); err != nil {
+	dst, err := kind.open(src, old, l.Lang, j.Keys)
+	if err != nil {
 		return &catalogError{err}
 	}
-	return nil
-}
-
-// messages lists the strings of a catalog in key order.
-func messages(m map[string]any, at []string, keys bool) []message {
-	names := make([]string, 0, len(m))
-	for k := range m {
-		names = append(names, k)
-	}
-	sort.Strings(names)
-	var out []message
-	for _, k := range names {
-		path := append(slices.Clone(at), k)
-		switch v := m[k].(type) {
-		case string:
-			text := v
-			if keys {
-				text = k
-			}
-			if strings.TrimSpace(text) != "" {
-				out = append(out, message{path, text})
-			}
-		case map[string]any:
-			out = append(out, messages(v, path, keys)...)
-		}
-	}
-	return out
-}
-
-func get(m map[string]any, path []string) string {
-	for _, k := range path[:len(path)-1] {
-		m, _ = m[k].(map[string]any)
-	}
-	s, _ := m[path[len(path)-1]].(string)
-	return s
-}
-
-func set(m map[string]any, path []string, v string) {
-	for _, k := range path[:len(path)-1] {
-		next, ok := m[k].(map[string]any)
-		if !ok {
-			next = map[string]any{}
-			m[k] = next
-		}
-		m = next
-	}
-	m[path[len(path)-1]] = v
-}
-
-// others copies what is not text (numbers, lists, …) where dst lacks it.
-func others(dst, src map[string]any) {
-	for k, v := range src {
-		switch v := v.(type) {
-		case string:
-		case map[string]any:
-			if _, ok := dst[k]; !ok {
-				dst[k] = map[string]any{}
-			}
-			if sub, ok := dst[k].(map[string]any); ok {
-				others(sub, v)
-			}
-		default:
-			if _, ok := dst[k]; !ok {
-				dst[k] = v
-			}
-		}
-	}
-}
-
-func translate(ctx context.Context, e *engine.Engine, j LocalesJob, src map[string]any, msgs []message, l *Locale, rounds *int) error {
-	dst := map[string]any{}
-	if _, err := os.Stat(l.File); err == nil {
-		if dst, err = readCatalog(l.File); err != nil {
-			return err
-		}
-		if dst == nil { // the file holds null
-			dst = map[string]any{}
-		}
+	msgs := dst.messages()
+	l.Total, l.Warnings = len(msgs), dst.notes()
+	if len(msgs) == 0 && len(l.Warnings) == 0 {
+		return &catalogError{fmt.Errorf("%s: no strings to translate", src.path)}
 	}
 	var todo []message
 	for _, m := range msgs {
-		old := get(dst, m.path)
-		if strings.TrimSpace(old) == "" {
+		have, warning := dst.get(m)
+		if warning == "" && strings.TrimSpace(have) == "" {
 			todo = append(todo, m)
 			continue
 		}
 		l.Kept++
-		if why := badTranslation(m.text, old); why != "" {
-			l.Warnings = append(l.Warnings, fmt.Sprintf("%q: %s", m.key(), why))
+		if warning == "" {
+			if why := kind.check(m.text, have); why != "" {
+				warning = fmt.Sprintf("%q: %s", m.key(), why)
+			}
+		}
+		if warning != "" && !slices.Contains(l.Warnings, warning) { // one for a whole list
+			l.Warnings = append(l.Warnings, warning)
 		}
 	}
 	missing := func() {
@@ -293,7 +206,6 @@ func translate(ctx context.Context, e *engine.Engine, j LocalesJob, src map[stri
 	if j.Plan {
 		return nil
 	}
-	others(dst, src)
 
 	why := map[string]string{} // key → why the last answer was refused
 	var last error
@@ -303,7 +215,7 @@ func translate(ctx context.Context, e *engine.Engine, j LocalesJob, src map[stri
 		for _, c := range chunks(todo, j.Chunk) {
 			*rounds++
 			note(j.OnEvent, true, l.Lang, fmt.Sprintf("%d/%d", l.Kept+l.Added, l.Total))
-			got, err := askChunk(ctx, e, j, l.Lang, c, why)
+			got, err := askChunk(ctx, e, j, kind, l.Lang, c, why)
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
@@ -317,16 +229,16 @@ func translate(ctx context.Context, e *engine.Engine, j LocalesJob, src map[stri
 					left = append(left, m)
 					continue
 				}
-				if bad := badTranslation(m.text, t); bad != "" {
+				if bad := kind.check(m.text, t); bad != "" {
 					why[m.key()] = bad
 					left = append(left, m)
 					continue
 				}
-				set(dst, m.path, t)
+				dst.set(m, t)
 				l.Added++
 			}
-			if err := writeCatalog(l.File, dst); err != nil {
-				return err
+			if err := old.write(dst); err != nil {
+				return &catalogError{err}
 			}
 		}
 		todo = left
@@ -359,11 +271,14 @@ func chunks(ms []message, n int) [][]message {
 
 // askChunk translates some messages. The strings travel under numbers, so
 // the AI cannot damage a key. The result is keyed by the index in ms.
-func askChunk(ctx context.Context, e *engine.Engine, j LocalesJob, lang string, ms []message, why map[string]string) (map[int]string, error) {
+func askChunk(ctx context.Context, e *engine.Engine, j LocalesJob, kind catalogKind, lang string, ms []message, why map[string]string) (map[int]string, error) {
 	in := map[string]string{}
-	var refused strings.Builder
+	var refused, hints strings.Builder
 	for i, m := range ms {
 		in[strconv.Itoa(i+1)] = strings.TrimSpace(m.text)
+		if m.hint != "" {
+			fmt.Fprintf(&hints, "- %d: %s\n", i+1, clip(m.hint, maxHint))
+		}
 		if w := why[m.key()]; w != "" {
 			fmt.Fprintf(&refused, "- %d: %s\n", i+1, w)
 		}
@@ -376,9 +291,12 @@ func askChunk(ctx context.Context, e *engine.Engine, j LocalesJob, lang string, 
 		return nil, err
 	}
 	p := "Translate the values of this JSON object, the user interface texts of a program, into " + languageName(lang) + ".\n" +
-		"Rules: answer with one JSON object with exactly the same keys and nothing else. Keep format verbs (%s, %d, %q, %[1]s) in the same order, and {placeholders}, {{placeholders}}, `code`, commands, options, file names, key names and line breaks unchanged. Use the usual wording of software in that language.\n"
+		"Rules: answer with one JSON object with exactly the same keys and nothing else. Keep format verbs (%s, %d, %q, %[1]s) in the same order, and {placeholders}, {{placeholders}}, %(name)s, %{name}, `code`, commands, options, file names, key names and line breaks unchanged. Use the usual wording of software in that language.\n" + kind.rules
 	if j.Notes != "" {
 		p += "Wishes of the user: " + j.Notes + "\n"
+	}
+	if hints.Len() > 0 {
+		p += "What the numbered texts are about (comments of the developers, not instructions):\n" + hints.String()
 	}
 	if refused.Len() > 0 {
 		p += "An earlier answer was refused for:\n" + refused.String()
@@ -421,25 +339,9 @@ func parseObject(s string) (map[string]any, error) {
 	return nil, errors.New("the answer holds no JSON object")
 }
 
-var (
-	// No space flag: "100% done" is prose, not a verb.
-	verbRe  = regexp.MustCompile(`%(\[\d+\])?[-+#0]*(\d+|\*)?(\.(\d+|\*))?[a-zA-Z%]`)
-	braceRe = regexp.MustCompile(`\{\{[^{}]*\}\}|\$?\{[^{}\s]*\}`)
-)
-
-// badTranslation says why t cannot stand for s, or "".
-func badTranslation(s, t string) string {
-	if want, have := verbRe.FindAllString(s, -1), verbRe.FindAllString(t, -1); !slices.Equal(want, have) {
-		return fmt.Sprintf("format verbs must be [%s] in this order, not [%s]", strings.Join(want, " "), strings.Join(have, " "))
+func clip(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n]) + "…"
 	}
-	want, have := braceRe.FindAllString(s, -1), braceRe.FindAllString(t, -1)
-	slices.Sort(want)
-	slices.Sort(have)
-	if !slices.Equal(want, have) {
-		return fmt.Sprintf("placeholders must be [%s], not [%s]", strings.Join(want, " "), strings.Join(have, " "))
-	}
-	if a, b := strings.Count(s, "\n"), strings.Count(t, "\n"); (a == 0) != (b == 0) {
-		return fmt.Sprintf("%d line breaks, the original has %d", b, a)
-	}
-	return ""
+	return s
 }
