@@ -17,8 +17,8 @@ import (
 type Format struct {
 	ID      string `json:"id"`
 	About   string `json:"about"`
-	Pattern string `json:"file"` // file name; NAME is the topic
-	// Rules tell the AI what the file must look like.
+	Pattern string `json:"file"` // file name; NAME is the topic, SECTION that of the manual
+	// Rules tell the AI what the file must look like (SECTION as above).
 	Rules string `json:"-"`
 	// Check returns what is wrong with a file (nothing: it is fine).
 	Check func(text string) []string `json:"-"`
@@ -28,13 +28,20 @@ type Format struct {
 }
 
 // File is the file name for a topic.
-func (f Format) File(name string) string { return strings.Replace(f.Pattern, "NAME", name, 1) }
+func (f Format) File(name, section string) string {
+	return strings.NewReplacer("NAME", name, "SECTION", section).Replace(f.Pattern)
+}
+
+// rules are Rules for a page in a section.
+func (f Format) rules(section string) string {
+	return strings.ReplaceAll(f.Rules, "SECTION", section)
+}
 
 // Formats lists every format in the order they are written.
 var Formats = []Format{
 	{
-		ID: "man", About: "man page (roff)", Pattern: "NAME.1", Fence: "roff", Check: checkMan,
-		Rules: "A man page in roff with the classic man macros, ready for `man -l`. First line: .TH, the name of the subject in capitals, the section number (1 for commands). Use only man macros (.TP, .B, .I, .BR, .PP, .EX), no mdoc ones such as .Xr or .Nm. Sections with .SH: NAME (one line `name \\- summary`), SYNOPSIS, DESCRIPTION, OPTIONS (.TP per option), then COMMANDS, FILES, ENVIRONMENT, EXIT STATUS, EXAMPLES and SEE ALSO where the sources support them. Section names stay in English. Escape literal hyphens of options as \\-. Never use .so, .sy, .pi or .open.",
+		ID: "man", About: "man page (roff)", Pattern: "NAME.SECTION", Fence: "roff", Check: checkMan,
+		Rules: "A man page in roff with the classic man macros, ready for `man -l`. First line: .TH, the name of the subject in capitals, the section number SECTION. Use only man macros (.TP, .B, .I, .BR, .PP, .EX), no mdoc ones such as .Xr or .Nm. Sections with .SH: NAME (one line `name \\- summary`), SYNOPSIS, DESCRIPTION, OPTIONS (.TP per option), then COMMANDS, FILES, ENVIRONMENT, EXIT STATUS, EXAMPLES and SEE ALSO where the sources support them. Section names stay in English. Escape literal hyphens of options as \\-. Never use .so, .sy, .pi or .open.",
 	},
 	{
 		ID: "tldr", About: "tldr-pages entry", Pattern: "NAME.tldr.md", Check: checkTLDR,
@@ -87,6 +94,7 @@ var (
 	roffUnsafe = regexp.MustCompile(`(?m)^[.'][ \t]*(so|sy|pi|open|opena|mso|cf|trf|pso)\b`)
 	roffHead   = regexp.MustCompile(`(?m)^\.TH[ \t]+\S+[ \t]+\S+`)
 	groffLine  = regexp.MustCompile(`<standard input>:(\d+): (.*)`)
+	roffSec    = regexp.MustCompile(`(?m)^\.TH[ \t]+(?:"[^"\n]*"|\S+)[ \t]+"?([^"\s]+)`)
 	roffTitle  = regexp.MustCompile(`(?m)^\.TH[ \t]+"?NAME\b`)
 	roffFont   = regexp.MustCompile(`\\f(\[[^\]]*\]|\(..|.)`)
 	wtfLine    = regexp.MustCompile(`^\S[^\t]*\t+\S`)
@@ -111,6 +119,17 @@ func checkMan(s string) []string {
 		return append(bad, "forbidden request "+strings.TrimSpace(m))
 	}
 	return append(bad, groff(s)...)
+}
+
+// manSection is a section of the manual: 1, 3p, 1ssl, n.
+var manSection = regexp.MustCompile(`^([1-9][a-z0-9]{0,7}|[ln])$`)
+
+// checkSection reports a .TH line that puts the page elsewhere.
+func checkSection(text, section string) []string {
+	if m := roffSec.FindStringSubmatch(text); m != nil && !strings.EqualFold(m[1], section) {
+		return []string{fmt.Sprintf("the .TH line says section %s, the page belongs to section %s", m[1], section)}
+	}
+	return nil
 }
 
 // groff renders the page when groff is installed and returns its warnings.

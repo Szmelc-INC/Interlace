@@ -83,20 +83,12 @@ agents are asked page by page, with sources cut to --max-chars.`,
 		},
 	}
 	f := c.Flags()
-	f.StringVar(&j.Name, "name", "", "name of the subject in titles and file names (default: that of TOPIC)")
-	f.StringSliceVarP(&j.Formats, "format", "f", nil, "formats to write: "+strings.Join(pipeline.FormatIDs(), ", ")+" (default all)")
-	f.StringSliceVarP(&j.Langs, "lang", "l", nil, "also translate every page into these languages: codes, or all for the common ones")
-	f.StringArrayVar(&j.Sources, "source", nil, "also read this file (repeatable)")
-	f.BoolVar(&j.Research, "research", false, "also research the topic on the web first (WrAPI chain research)")
-	f.StringVarP(&j.Out, "output", "o", "", "copy finished pages into DIR")
-	f.BoolVar(&j.Force, "force", false, "replace files in the output directory that differ")
-	f.BoolVar(&j.Fresh, "fresh", false, "write everything again instead of going on (old pages are kept as .old)")
-	f.BoolVar(&j.Save, "save", false, "also store finished pages in the local wiki (see: interlace pages)")
-	f.BoolVarP(&j.Plan, "dry-run", "n", false, "show the sources and what is left to do without asking the AI")
+	j.Flags(f)
 	f.BoolVarP(&quiet, "quiet", "q", false, "do not print progress")
 	limits.add(c)
 	f.Lookup("steps").Usage = "stop each agent run after this many replies (default 0: no limit)"
 	f.Lookup("max-time").Usage = "time limit of each agent run, such as 2h (default 0: no limit)"
+	_ = c.RegisterFlagCompletionFunc("section", fixed("1", "2", "3", "4", "5", "6", "7", "8"))
 	_ = c.RegisterFlagCompletionFunc("format", fixed(pipeline.FormatIDs()...))
 	_ = c.RegisterFlagCompletionFunc("lang", fixed(append([]string{"all"}, pipeline.CommonLanguages...)...))
 	_ = c.MarkFlagDirname("output")
@@ -109,18 +101,25 @@ func (a *app) deepLocalesCmd() *cobra.Command {
 		quiet bool
 	)
 	c := &cobra.Command{
-		Use:   "locales FILE.json --to LANG[,LANG...] [NOTES...]",
-		Short: i18n.T("Translate a whole JSON message catalog into other languages"),
-		Long: `Translate every string of a JSON message catalog (an object of strings, nested
-or flat) into <lang>.json files. Only strings a language does not have yet are
-translated; existing translations are never changed. A translation counts only
-with the same format verbs (%s, %[1]d) and {placeholders} as the original.
+		Use:   "locales FILE --to LANG[,LANG...] [NOTES...]",
+		Short: i18n.T("Translate a whole message catalog (JSON, YAML, gettext, Fluent) into other languages"),
+		Long: `Translate every string of a message catalog into <lang>.EXT files of the same
+format: JSON and YAML (objects and lists of strings, nested as deep as you
+like; also Rails style with the language as the only top key), gettext (.po,
+.pot, with the plural forms of the language) and Fluent (.ftl).
 
-NOTES tell the AI about terminology or tone. The files go to -o DIR, else to
-the workspace. They are saved after every
-message to the AI, with sorted keys and an indentation of two spaces. Lists and
-other values that are not strings are copied as they are.`,
+Only strings a language does not have yet are translated; existing
+translations are never changed, and fuzzy ones or lists that do not match the
+original are reported. A translation counts only with the same format verbs
+(%s, %[1]d, %(name)s) and {placeholders} as the original. Comments in the
+catalog go to the AI as hints, NOTES tell it about terminology or tone.
+
+The files go to -o DIR (or a path such as locales/{lang}/app.ftl), else to the
+workspace. They are saved after every message to the AI. Keys of an existing
+file keep their order and new ones go where the original has them.`,
 		Example: `  interlace deep locales locales/en.json --to pl,de -o locales
+  interlace deep locales po/app.pot --to pl -o po
+  interlace deep locales locales/en/app.ftl --to de -o 'locales/{lang}/app.ftl'
   interlace deep locales en.json --to all "address the user informally"
   interlace deep locales internal/i18n/locales/pl.json --keys --to de -o internal/i18n/locales`,
 		Args: cobra.MinimumNArgs(1),
@@ -128,7 +127,7 @@ other values that are not strings are copied as they are.`,
 			if len(args) > 0 {
 				return nil, cobra.ShellCompDirectiveNoFileComp
 			}
-			return []string{"json"}, cobra.ShellCompDirectiveFilterFileExt
+			return pipeline.CatalogExts(), cobra.ShellCompDirectiveFilterFileExt
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			e, err := a.engine()
@@ -144,11 +143,7 @@ other values that are not strings are copied as they are.`,
 		},
 	}
 	f := c.Flags()
-	f.StringSliceVarP(&j.Langs, "to", "t", nil, "languages: codes such as pl,de,pt_BR, or all for the common ones")
-	f.BoolVar(&j.Keys, "keys", false, "translate the keys, for catalogs whose keys are the original texts")
-	f.StringVarP(&j.Out, "output", "o", "", "directory of the <lang>.json files; missing strings are added to existing ones")
-	f.IntVar(&j.Chunk, "chunk", 0, "strings per message to the AI (default 40)")
-	f.BoolVarP(&j.Plan, "dry-run", "n", false, "count what is missing without asking the AI")
+	j.Flags(f)
 	f.BoolVarP(&quiet, "quiet", "q", false, "do not print progress")
 	_ = c.MarkFlagRequired("to")
 	_ = c.RegisterFlagCompletionFunc("to", fixed(append([]string{"all"}, pipeline.CommonLanguages...)...))

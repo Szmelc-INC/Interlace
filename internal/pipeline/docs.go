@@ -28,6 +28,7 @@ type DocsJob struct {
 	// documentation reader may know.
 	Topic    string
 	Name     string   // name in file names and titles; empty: the target's
+	Section  string   // of the man page; empty: that of the source's, or 1
 	Formats  []string // Formats IDs; none: all
 	Langs    []string // also translate every page into these
 	Notes    string   // extra wishes for the AI
@@ -90,6 +91,7 @@ type docs struct {
 	e      *engine.Engine
 	job    DocsJob
 	name   string // topic as a file name
+	sec    string // section of the man page
 	target target.Target
 	dir    string
 	fmts   []Format
@@ -150,12 +152,18 @@ func (d *docs) run(ctx context.Context) (DocsReport, error) {
 	if err != nil {
 		return rep, err
 	}
+	if d.sec = strings.ToLower(strings.TrimSpace(d.job.Section)); d.sec != "" && !manSection.MatchString(d.sec) {
+		return rep, fmt.Errorf("%q is not a section of the manual (want 1 to 9, 3p, …)", d.job.Section)
+	}
 	if err := d.resolve(ctx); err != nil {
 		return rep, err
 	}
 	rep.Dir = d.dir
 	if err := d.gather(ctx); err != nil {
 		return rep, err
+	}
+	if d.sec == "" {
+		d.sec = "1"
 	}
 	for _, s := range d.corpus {
 		rep.Sources = append(rep.Sources, s.file)
@@ -168,7 +176,7 @@ func (d *docs) run(ctx context.Context) (DocsReport, error) {
 	var pages []Page
 	for _, l := range append([]string{""}, langs...) {
 		for _, f := range d.fmts {
-			pages = append(pages, Page{Format: f.ID, Lang: l, File: filepath.Join(l, f.File(d.name))})
+			pages = append(pages, Page{Format: f.ID, Lang: l, File: filepath.Join(l, f.File(d.name, d.sec))})
 		}
 	}
 	d.pages = pages
@@ -223,6 +231,11 @@ func (d *docs) run(ctx context.Context) (DocsReport, error) {
 	return rep, nil
 }
 
+var (
+	pageName = regexp.MustCompile(`^(.+)\(([0-9a-z]+)\)$`)         // wtf(6)
+	pageFile = regexp.MustCompile(`^(.+)\.([1-9][a-z0-9]*|[ln])$`) // wtf.6
+)
+
 var notName = regexp.MustCompile(`[^a-z0-9+._-]+`)
 
 // resolve finds the target. A topic that is no target is fine too: the
@@ -241,6 +254,9 @@ func (d *docs) resolve(ctx context.Context) error {
 	}
 	d.target = t
 	base := t.Name
+	if m := pageName.FindStringSubmatch(base); m != nil && t.Kind == "topic" {
+		base = m[1] // the section is found with the page
+	}
 	if n := strings.TrimSpace(d.job.Name); n != "" {
 		d.target.Name, base = n, n
 	}
@@ -296,13 +312,22 @@ func (d *docs) gather(ctx context.Context) error {
 			return err
 		}
 		add("user-"+filepath.Base(f), string(b))
+		d.sectionOf(f)
 	}
 	// A directory or file is its own subject; a page that happens to have
 	// the same name would be about something else.
 	named := d.target.Kind != target.KindDir && d.target.Kind != target.KindFile
 	if named {
-		hits, errs := library.Lookup(ctx, library.Sources(d.e), d.topicName(), library.LookupOptions{Online: true})
+		opts := library.LookupOptions{Online: true}
+		if d.target.Kind == "topic" && pageName.MatchString(d.topicName()) {
+			// Other readers know no sections: tldr has passwd(1) for passwd(5).
+			opts.Only = []string{"man"}
+		}
+		hits, errs := library.Lookup(ctx, library.Sources(d.e), d.topicName(), opts)
 		for _, h := range hits {
+			if m := pageName.FindStringSubmatch(h.Title); h.Source == "man" && m != nil {
+				d.section(m[2])
+			}
 			add(h.Source+"-"+d.name, h.Markdown)
 		}
 		for _, err := range errs {
@@ -314,6 +339,9 @@ func (d *docs) gather(ctx context.Context) error {
 			continue // the reader's copy is complete
 		}
 		add(doc.Source, doc.Text)
+		if !named {
+			d.sectionOf(doc.Source)
+		}
 	}
 	if d.job.Research && !d.job.Plan {
 		if text, err := d.research(ctx); err != nil {
@@ -336,6 +364,20 @@ func (d *docs) gather(ctx context.Context) error {
 		return nil
 	}
 	return d.writeSources()
+}
+
+// section sets the section of the man page unless it is known already.
+func (d *docs) section(s string) {
+	if d.sec == "" && manSection.MatchString(s) {
+		d.sec = s
+	}
+}
+
+// sectionOf takes it from the man page a project has: demo.8 for demo.
+func (d *docs) sectionOf(file string) {
+	if m := pageFile.FindStringSubmatch(filepath.Base(file)); m != nil && strings.EqualFold(m[1], d.name) {
+		d.section(m[2])
+	}
 }
 
 var (
@@ -366,6 +408,7 @@ func (d *docs) projectDocs(ctx context.Context, add func(name, text string)) {
 		}
 		if b, err := os.ReadFile(p); err == nil && !bytes.Contains(b, []byte{0}) {
 			add(f, string(b))
+			d.sectionOf(f)
 		}
 	}
 }
@@ -464,6 +507,9 @@ func (d *docs) check(p *Page) {
 		return
 	}
 	p.Issues = d.format(p.Format).Check(text)
+	if p.Format == "man" {
+		p.Issues = append(p.Issues, checkSection(text, d.sec)...)
+	}
 	if p.Lang == "" {
 		opts := options(text)
 		un := missing(opts, d.flags)
@@ -477,7 +523,7 @@ func (d *docs) check(p *Page) {
 				p.Warnings = append(p.Warnings, "the man and info pages of the installed version do not have "+strings.Join(odd, ", "))
 			}
 		}
-	} else if orig, err := d.read(Page{File: d.format(p.Format).File(d.name)}); err == nil {
+	} else if orig, err := d.read(Page{File: d.format(p.Format).File(d.name, d.sec)}); err == nil {
 		if orig == text {
 			p.Issues = append(p.Issues, "identical to the original, not translated")
 		}
@@ -623,9 +669,9 @@ func (d *docs) agentTask(todo []Page) string {
 		f := d.format(p.Format)
 		fmt.Fprintf(&b, "\n## out/%s\n", filepath.ToSlash(p.File))
 		if lang != "" {
-			fmt.Fprintf(&b, "Translation of out/%s.\n", f.File(d.name))
+			fmt.Fprintf(&b, "Translation of out/%s.\n", f.File(d.name, d.sec))
 		}
-		b.WriteString("Format: " + f.Rules + "\n")
+		b.WriteString("Format: " + f.rules(d.sec) + "\n")
 		b.WriteString(d.problems(p))
 	}
 	if d.job.Notes != "" {
@@ -661,9 +707,9 @@ func (d *docs) message(ctx context.Context, p Page, role string) provider.Reques
 	}
 	r := provider.Request{Role: role, Driver: d.job.Driver}
 	if p.Lang == "" {
-		r.Prompt = fmt.Sprintf("Write this documentation file about %s in English, using only facts from the context. Where the sources disagree, man-* and info-* describe the installed version and win over the others.\nFormat: %s\n", d.topicName(), f.Rules)
+		r.Prompt = fmt.Sprintf("Write this documentation file about %s in English, using only facts from the context. Where the sources disagree, man-* and info-* describe the installed version and win over the others.\nFormat: %s\n", d.topicName(), f.rules(d.sec))
 	} else {
-		r.Prompt = fmt.Sprintf("Translate the file in the context into %s. Same structure, nothing left out; keep commands, options, paths, {{placeholders}} and roff macros unchanged.\nFormat: %s\n", languageName(p.Lang), f.Rules)
+		r.Prompt = fmt.Sprintf("Translate the file in the context into %s. Same structure, nothing left out; keep commands, options, paths, {{placeholders}} and roff macros unchanged.\nFormat: %s\n", languageName(p.Lang), f.rules(d.sec))
 	}
 	if d.job.Notes != "" {
 		r.Prompt += "Wishes of the user: " + d.job.Notes + "\n"
@@ -679,7 +725,7 @@ func (d *docs) message(ctx context.Context, p Page, role string) provider.Reques
 	}
 	if p.Lang != "" {
 		// Never cut an original: half a translation would look complete.
-		r.Context, _ = d.read(Page{File: f.File(d.name)})
+		r.Context, _ = d.read(Page{File: f.File(d.name, d.sec)})
 		return r
 	}
 	var b strings.Builder

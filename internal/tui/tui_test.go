@@ -36,7 +36,7 @@ func drain(t *testing.T, m *model, c tea.Cmd) {
 				for _, b := range msg {
 					run(b)
 				}
-			case listMsg, docMsg, inspectMsg, integrationsMsg, resultMsg, eventMsg, actionMsg, refreshMsg:
+			case listMsg, docMsg, inspectMsg, integrationsMsg, resultMsg, deepMsg, eventMsg, actionMsg, refreshMsg:
 				_, nc := m.Update(msg)
 				run(nc)
 			}
