@@ -1,6 +1,7 @@
 name: CI
 
 # Manual only: dispatched by the local nightly timer when main moved.
+# gh-nightly-ci
 on:
   workflow_dispatch:
 
