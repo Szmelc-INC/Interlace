@@ -27,6 +27,7 @@ type tree struct {
 	indent string
 	flow   bool                  // JSON: the whole file was on one line
 	raw    map[*yaml.Node]string // JSON: strings as they were written
+	old    *layout               // YAML: the file as it was; nil for a new one
 }
 
 func openTree(parse func(catalogFile) (*tree, error)) func(src, old catalogFile, lang string, keys bool) (catalog, error) {
@@ -326,15 +327,7 @@ func (t *tree) encode() ([]byte, error) {
 		b.WriteByte('\n')
 		return b.Bytes(), nil
 	}
-	enc := yaml.NewEncoder(&b)
-	enc.SetIndent(len(t.indent))
-	if err := errors.Join(enc.Encode(t.doc), enc.Close()); err != nil {
-		return nil, err
-	}
-	if err := yaml.Unmarshal(b.Bytes(), new(yaml.Node)); err != nil {
-		return nil, fmt.Errorf("the result would not be valid: %w", err)
-	}
-	return b.Bytes(), nil
+	return t.encodeYAML()
 }
 
 var indentRe = regexp.MustCompile(`(?m)^([ \t]+)[^\s#]`)
@@ -384,7 +377,7 @@ func parseYAML(f catalogFile) (*tree, error) {
 	if len(in) < 2 || len(in) > 9 {
 		in = "  "
 	}
-	return &tree{doc: &doc, root: doc.Content[0], indent: in}, nil
+	return &tree{doc: &doc, root: doc.Content[0], indent: in, old: newLayout(f.text(), &doc)}, nil
 }
 
 // parseJSON returns nil for a missing file or null.
