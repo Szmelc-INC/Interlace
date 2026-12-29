@@ -119,7 +119,7 @@ Chains see the target directory and may change it under `write`. Progress events
 
 - **`deep docs TOPIC [NOTES]`**: reads tldr, man, info, cheat.sh, the Arch wiki, a project's documents, `--source FILE` and, with `--research`, the web; then one agent run without limits (`--steps`, `--max-time` set them) writes `NAME.1` (in the section of the page it read, `wtf.6`, or `--section`; the topic `'passwd(5)'` reads that page only), `NAME.tldr.md`, `NAME.cheat`, `acronyms.NAME` (wtf) and `NAME.wiki.md`. `--lang pl,de` (or `all`) adds translations, `--name` sets the name used in titles and file names, `-o DIR` copies the pages, `--save` stores them in the wiki. Options that no source, or not the installed man page, mentions are reported, so read the warnings before publishing.
 - **`deep locales FILE --to LANGS`**: adds the missing strings to `<lang>.EXT` in the format of FILE and refuses translations that lose a format verb or placeholder. Existing translations, their order and comments stay. `-o DIR`, or a path with `{lang}` such as `-o 'locales/{lang}/app.ftl'` or `-o 'config/locales/devise.{lang}.yml'`.
-  - JSON, YAML: nested objects and lists, Rails files (`en:` on top); `--keys` is for catalogs whose keys are the original text. YAML anchors are refused, and YAML files are written anew: empty lines go and lists are indented.
+  - JSON, YAML: nested objects and lists, Rails files (`en:` on top); `--keys` is for catalogs whose keys are the original text. YAML anchors are refused. A YAML file that exists keeps its layout, only what is missing is added.
   - gettext `.po`, `.pot`: the `msgid` is translated, with every plural form the language has; fuzzy entries are reported.
   - Fluent `.ftl`: messages, terms, attributes and selections.
 

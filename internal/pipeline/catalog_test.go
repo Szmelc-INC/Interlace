@@ -373,3 +373,43 @@ func TestUnknownCatalog(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// What a YAML file has stays as it is written; only the missing is added.
+func TestYAMLKeepsLayout(t *testing.T) {
+	for _, c := range []struct{ name, file, src, old, want string }{
+		{"sections and lists", "en.yml",
+			"en:\n  first: F\n  a:\n    x: X\n    y: Y\n    z: Z\n  days:\n  - Mon\n  - Tue\n  b:\n    q: Q\n  c: C\n  d: D\n",
+			"# Mój plik\n\npl:\n\n  # o a\n  a:\n    y:   'Żółw'   # tak\n\n  days:\n  - Pon\n  - ''\n\n  # o b\n  b:\n    q: \"Ku\"\n\n\n# koniec\n",
+			"# Mój plik\n\npl:\n\n  first: PL F\n  # o a\n  a:\n    x: PL X\n    y:   'Żółw'   # tak\n    z: PL Z\n\n  days:\n  - Pon\n  - PL Tue\n\n  # o b\n  b:\n    q: \"Ku\"\n  c: PL C\n  d: PL D\n\n\n# koniec\n"},
+		{"empty values", "en.yaml",
+			"a: A\nb: B\nc: \"C\"\nd: |\n  D\n  E\ne:\n  f: F\n  g:\n    - h: H\nz: Z\n",
+			"a:\nb: ~  # be\n\nc: \"\"\nd: '' # de\n\ne: # e\n\nz: Zet",
+			"a: PL A\nb: PL B  # be\n\nc: \"PL C\"\nd: | # de\n  PL D\n  E\n\ne: # e\n  f: PL F\n  g:\n    - h: PL H\n\nz: Zet\n"},
+		{"flow", "en.yaml",
+			"l: [a, b]\nm: {x: X, y: Y}\nn: N\n",
+			"l: ['ą, ]', \"\"]   # el\n\nm: { x: don't } # em\n\nn:  En\n",
+			"l: ['ą, ]', PL b]   # el\n\nm: {x: don't, y: PL Y} # em\n\nn:  En\n"},
+		{"lists of objects", "en.yaml",
+			"s:\n  - t: T\n    u: U\n    n: 1\n  - t: V\n    u: W\n",
+			"s:\n- u: Uu\n\n- t: Vau\n  # last\n",
+			"s:\n- t: PL T\n  u: Uu\n  n: 1\n\n- t: Vau\n  u: PL W\n  # last\n"},
+		{"blocks", "en.yaml",
+			"a: A\nb: B\nc:\n  d: D\n  e: E\nf: F\n",
+			"a: |\n  Raz\n\n  # nie komentarz\n\nc:\n  d: >-\n    Dwa\n    # też nie\n\n# o f\nf: Ef\n",
+			"a: |\n  Raz\n\n  # nie komentarz\nb: PL B\n\nc:\n  d: >-\n    Dwa\n    # też nie\n  e: PL E\n\n# o f\nf: Ef\n"},
+		{"no language yet", "en.yml", "en:\n  a: A\n", "de:\n\n    a: Ah\n", "de:\n\n    a: Ah\npl:\n    a: PL A\n"},
+		{"windows", "en.yaml", "a: A\nb: B\n", "a: Ah\r\n\r\n# x\r\n", "a: Ah\r\nb: PL B\r\n\r\n# x\r\n"},
+		{"complete", "en.yaml", "a: A\nl: [x]\n", "l:   [ 'X' ]\n\n\na:   Ah", "l:   [ 'X' ]\n\n\na:   Ah"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got, _, _ := fill(t, c.file, c.src, "pl", c.old, false, nil)
+			equal(t, got, c.want)
+		})
+	}
+}
+
+// What cannot be changed in place is written anew, and still right.
+func TestYAMLFallback(t *testing.T) {
+	got, _, _ := fill(t, "en.yaml", "a: A\nb: B\n", "pl", "a: \"x\n\n# y\"\n", false, nil)
+	equal(t, got, "a: \"x\\n# y\"\nb: PL B\n")
+}
