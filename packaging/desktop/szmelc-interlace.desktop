@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Interlace
+GenericName=AI project assistant
+Comment=Point any AI at a project, file or program to understand, use, document and develop it
+Exec=interlace
+TryExec=interlace
+Icon=interlace
+Terminal=true
+Categories=Development;ConsoleOnly;X-Szmelc;
+Keywords=szmelc;ai;agent;docs;tldr;man;wiki;
+StartupNotify=false

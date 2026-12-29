@@ -51,4 +51,12 @@ package() {
   ./interlace completion bash | install -Dm644 /dev/stdin "$pkgdir/usr/share/bash-completion/completions/interlace"
   ./interlace completion zsh | install -Dm644 /dev/stdin "$pkgdir/usr/share/zsh/site-functions/_interlace"
   ./interlace completion fish | install -Dm644 /dev/stdin "$pkgdir/usr/share/fish/vendor_completions.d/interlace.fish"
+
+  # Menu entry and icon; the file name matches the launcher Szmelc Core writes.
+  install -Dm644 packaging/desktop/szmelc-interlace.desktop -t "$pkgdir/usr/share/applications"
+  install -Dm644 packaging/desktop/interlace.svg -t "$pkgdir/usr/share/icons/hicolor/scalable/apps"
+  local s
+  for s in 256 128 64 32; do
+    install -Dm644 "packaging/desktop/interlace-$s.png" "$pkgdir/usr/share/icons/hicolor/${s}x$s/apps/interlace.png"
+  done
 }

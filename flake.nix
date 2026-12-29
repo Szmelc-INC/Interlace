@@ -26,6 +26,11 @@
             install -Dm644 ${self}/LICENSE $out/share/licenses/interlace/LICENSE
             install -Dm644 ${self}/README.md $out/share/doc/interlace/README.md
             install -Dm644 ${self}/LLM-DOCS.md $out/share/doc/interlace/LLM-DOCS.md
+            install -Dm644 -t $out/share/applications ${self}/packaging/desktop/szmelc-interlace.desktop
+            install -Dm644 -t $out/share/icons/hicolor/scalable/apps ${self}/packaging/desktop/interlace.svg
+            for s in 256 128 64 32; do
+              install -Dm644 ${self}/packaging/desktop/interlace-$s.png $out/share/icons/hicolor/''${s}x$s/apps/interlace.png
+            done
             installShellCompletion --cmd interlace \
               --bash <($out/bin/interlace completion bash) \
               --zsh <($out/bin/interlace completion zsh) \

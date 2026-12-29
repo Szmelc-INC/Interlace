@@ -49,7 +49,15 @@ Go:
 go install github.com/Szmelc-INC/Interlace/cmd/interlace@latest
 ```
 
-From a checkout: `cd packaging/arch && makepkg -si` (Arch), or `go build ./cmd/interlace`.
+From a checkout: `cd packaging/arch && makepkg -si` (Arch), `go build ./cmd/interlace` for the binary alone, or:
+
+```sh
+make install             # ~/.local (PREFIX=... changes it): binary, completions, icon, menu entry
+make install DESKTOP=1   # the same plus a shortcut on the desktop
+make desktop-shortcut    # only the shortcut, also for the Arch package
+```
+
+The Arch and Nix packages and `make install` add Interlace to the application menu; it opens the TUI in a terminal, with your home directory as the target.
 
 ### Windows notes
 
