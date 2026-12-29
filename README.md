@@ -117,13 +117,13 @@ Chains see the target directory and may change it under `write`. Progress events
 
 `interlace deep` runs long jobs unattended. Interlace gathers the inputs and checks the results in code; the AI is asked again, with the reasons, until every check passes or two rounds in a row bring no progress (exit code 1, with a list of what is missing). The same command again goes on where the last run ended.
 
-- **`deep docs TOPIC [NOTES]`**: reads tldr, man, info, cheat.sh, the Arch wiki, a project's documents, `--source FILE` and, with `--research`, the web; then one agent run without limits (`--steps`, `--max-time` set them) writes `NAME.1` (in the section of the page it read, `wtf.6`, or `--section`), `NAME.tldr.md`, `NAME.cheat`, `acronyms.NAME` (wtf) and `NAME.wiki.md`. `--lang pl,de` (or `all`) adds translations, `--name` sets the name used in titles and file names, `-o DIR` copies the pages, `--save` stores them in the wiki. Options that no source, or not the installed man page, mentions are reported, so read the warnings before publishing.
-- **`deep locales FILE --to LANGS`**: adds the missing strings to `<lang>.EXT` in the format of FILE and refuses translations that lose a format verb or placeholder. Existing translations, their order and comments stay. `-o DIR`, or a path with `{lang}` such as `-o 'locales/{lang}/app.ftl'`.
-  - JSON, YAML: nested objects and lists, Rails files (`en:` on top); `--keys` is for catalogs whose keys are the original text. YAML anchors are refused.
+- **`deep docs TOPIC [NOTES]`**: reads tldr, man, info, cheat.sh, the Arch wiki, a project's documents, `--source FILE` and, with `--research`, the web; then one agent run without limits (`--steps`, `--max-time` set them) writes `NAME.1` (in the section of the page it read, `wtf.6`, or `--section`; the topic `'passwd(5)'` reads that page only), `NAME.tldr.md`, `NAME.cheat`, `acronyms.NAME` (wtf) and `NAME.wiki.md`. `--lang pl,de` (or `all`) adds translations, `--name` sets the name used in titles and file names, `-o DIR` copies the pages, `--save` stores them in the wiki. Options that no source, or not the installed man page, mentions are reported, so read the warnings before publishing.
+- **`deep locales FILE --to LANGS`**: adds the missing strings to `<lang>.EXT` in the format of FILE and refuses translations that lose a format verb or placeholder. Existing translations, their order and comments stay. `-o DIR`, or a path with `{lang}` such as `-o 'locales/{lang}/app.ftl'` or `-o 'config/locales/devise.{lang}.yml'`.
+  - JSON, YAML: nested objects and lists, Rails files (`en:` on top); `--keys` is for catalogs whose keys are the original text. YAML anchors are refused, and YAML files are written anew: empty lines go and lists are indented.
   - gettext `.po`, `.pot`: the `msgid` is translated, with every plural form the language has; fuzzy entries are reported.
   - Fluent `.ftl`: messages, terms, attributes and selections.
 
-In the TUI: `:deep docs [TOPIC]` (default: the target) and `:deep locales FILE --to LANGS`, with the same flags.
+In the TUI: `:deep docs [TOPIC]` (default: the target) and `:deep locales FILE --to LANGS`, with the same flags except `--steps` and `--max-time` (no limits; esc cancels).
 
 `-n` shows the plan without asking the AI. Everything read is sent to the AI provider; project files that look secret or that git ignores are left out.
 

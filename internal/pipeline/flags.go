@@ -12,7 +12,7 @@ import (
 // Flags adds the options of the job.
 func (j *DocsJob) Flags(f *pflag.FlagSet) {
 	f.StringVar(&j.Name, "name", "", "name of the subject in titles and file names (default: that of TOPIC)")
-	f.StringVar(&j.Section, "section", "", "manual section of the man page, such as 5 or 8 (default: that of the page read as a source, else 1)")
+	f.StringVar(&j.Section, "section", "", "manual section of the man page, such as 5 or 8 (default: that of the page read as a source, else 1); it does not choose what is read, a topic such as 'passwd(5)' does")
 	f.StringSliceVarP(&j.Formats, "format", "f", nil, "formats to write: "+strings.Join(FormatIDs(), ", ")+" (default all)")
 	f.StringSliceVarP(&j.Langs, "lang", "l", nil, "also translate every page into these languages: codes, or all for the common ones")
 	f.StringArrayVar(&j.Sources, "source", nil, "also read this file (repeatable)")

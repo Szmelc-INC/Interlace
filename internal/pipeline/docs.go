@@ -318,7 +318,12 @@ func (d *docs) gather(ctx context.Context) error {
 	// the same name would be about something else.
 	named := d.target.Kind != target.KindDir && d.target.Kind != target.KindFile
 	if named {
-		hits, errs := library.Lookup(ctx, library.Sources(d.e), d.topicName(), library.LookupOptions{Online: true})
+		opts := library.LookupOptions{Online: true}
+		if d.target.Kind == "topic" && pageName.MatchString(d.topicName()) {
+			// Other readers know no sections: tldr has passwd(1) for passwd(5).
+			opts.Only = []string{"man"}
+		}
+		hits, errs := library.Lookup(ctx, library.Sources(d.e), d.topicName(), opts)
 		for _, h := range hits {
 			if m := pageName.FindStringSubmatch(h.Title); h.Source == "man" && m != nil {
 				d.section(m[2])

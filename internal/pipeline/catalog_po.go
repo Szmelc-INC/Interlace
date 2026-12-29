@@ -260,7 +260,8 @@ func (p *po) messages() []message {
 			}
 		}
 		if e.hasCtx {
-			hints, path = append(hints, "context: "+e.ctx), append(path, e.ctx)
+			// Long comments are cut, so what matters most comes first.
+			hints, path = append([]string{"context: " + e.ctx}, hints...), append(path, e.ctx)
 		}
 		path = append(path, e.id)
 		if !e.many {
@@ -278,7 +279,7 @@ func (p *po) messages() []message {
 				hint = "the plural form for numbers such as " + numbers
 			}
 			out = append(out, message{append(slices.Clone(path), "["+strconv.Itoa(i)+"]"), text,
-				strings.Join(append(slices.Clone(hints), hint), "; "), poRef{e, i}})
+				strings.Join(append([]string{hint}, hints...), "; "), poRef{e, i}})
 		}
 	}
 	return out

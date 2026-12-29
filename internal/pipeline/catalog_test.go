@@ -276,6 +276,20 @@ msgstr "Dwie\nlinie\n"
 	}
 }
 
+func TestPOLongComment(t *testing.T) {
+	src := "#. " + strings.Repeat("words ", 100) + "\nmsgctxt \"box\"\nmsgid \"One\"\nmsgid_plural \"%d\"\nmsgstr[0] \"\"\n"
+	_, _, prompt := fill(t, "a.pot", src, "pl", "", false, nil)
+	for _, want := range []string{"such as 1; context: box", "such as 2, 3, 22; context", "such as 0, 5, 21; context"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("prompt lacks %q", want)
+		}
+	}
+	m := message{text: "x", hint: strings.Repeat("h", 1000)}
+	if n := len(chunks([]message{m, m, m, m, m, m, m, m, m, m, m, m, m, m, m, m, m, m, m, m}, 0)); n != 2 {
+		t.Errorf("%d chunks: hints not counted", n)
+	}
+}
+
 const ftl = `### Demo
 
 ## Menu

@@ -252,6 +252,9 @@ func translate(ctx context.Context, e *engine.Engine, j LocalesJob, kind catalog
 	return last
 }
 
+// size is what a message adds to a prompt.
+func (m message) size() int { return len(m.text) + len(clip(m.hint, maxHint)) }
+
 // chunks splits messages by number and size.
 func chunks(ms []message, n int) [][]message {
 	if n <= 0 {
@@ -260,11 +263,11 @@ func chunks(ms []message, n int) [][]message {
 	var out [][]message
 	size := 0
 	for _, m := range ms {
-		if k := len(out); k == 0 || len(out[k-1]) >= n || size+len(m.text) > maxChunkSize {
+		if k := len(out); k == 0 || len(out[k-1]) >= n || size+m.size() > maxChunkSize {
 			out, size = append(out, nil), 0
 		}
 		out[len(out)-1] = append(out[len(out)-1], m)
-		size += len(m.text)
+		size += m.size()
 	}
 	return out
 }
