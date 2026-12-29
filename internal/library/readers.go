@@ -129,11 +129,11 @@ func (cheatSource) Remote() bool  { return true }
 
 func cheatMissing(body string) bool {
 	t := strings.TrimSpace(body)
-	return t == "" || strings.HasPrefix(t, "Unknown topic") || strings.Contains(t[:min(len(t), 200)], "Unknown cheat sheet")
+	return t == "" || isHTML(t) || strings.HasPrefix(t, "Unknown topic") || strings.Contains(t[:min(len(t), 200)], "Unknown cheat sheet")
 }
 
 func (cheatSource) List(ctx context.Context) ([]Item, error) {
-	body, err := fetchCached(ctx, "cheat", ":list", CheatURL+"/:list", 7*24*time.Hour, nil)
+	body, err := fetchCached(ctx, "cheat", ":list", CheatURL+"/:list", 7*24*time.Hour, cheatMissing)
 	if err != nil {
 		return nil, fmt.Errorf("cheat.sh: %w", err)
 	}
