@@ -209,29 +209,42 @@ func cachePath(kind, key string) string {
 	return filepath.Join(CacheDir(), kind, unsafeKey.ReplaceAllString(key, "_"))
 }
 
+// userAgent names curl because cheat.sh sends plain text only to clients it
+// knows as command-line ones and an HTML page to all others.
+const userAgent = "interlace (+https://github.com/Szmelc-INC/Interlace) curl-compatible"
+
+// isHTML reports whether body is a web page rather than plain text.
+func isHTML(body string) bool {
+	t := strings.TrimSpace(body)
+	t = strings.ToLower(t[:min(len(t), 20)])
+	return strings.HasPrefix(t, "<!doctype html") || strings.HasPrefix(t, "<html")
+}
+
 // fetchCached returns url's body, served from the cache when younger than
-// ttl. missing tells a "not found" body apart (cheat.sh answers 200).
+// ttl. missing tells a "not found" body apart (cheat.sh answers 200); a
+// cached copy it rejects counts as not cached.
 // A failed fetch falls back to a stale copy.
 func fetchCached(ctx context.Context, kind, key, url string, ttl time.Duration, missing func(string) bool) (string, error) {
 	p := cachePath(kind, key)
-	st, statErr := os.Stat(p)
-	if statErr == nil && time.Since(st.ModTime()) < ttl {
-		if b, err := os.ReadFile(p); err == nil {
-			return string(b), nil
+	cached := func() (string, bool) {
+		b, err := os.ReadFile(p)
+		if err != nil || (missing != nil && missing(string(b))) {
+			return "", false
+		}
+		return string(b), true
+	}
+	if st, err := os.Stat(p); err == nil && time.Since(st.ModTime()) < ttl {
+		if body, ok := cached(); ok {
+			return body, nil
 		}
 	}
 	stale := func(err error) (string, error) {
-		if statErr == nil {
-			if b, rerr := os.ReadFile(p); rerr == nil {
-				return string(b), nil
-			}
+		if body, ok := cached(); ok {
+			return body, nil
 		}
 		return "", err
 	}
 	if Offline() {
-		if statErr != nil {
-			return "", ErrNoPage
-		}
 		return stale(ErrNoPage)
 	}
 	ctx, cancel := context.WithTimeout(ctx, HTTPTimeout)
@@ -240,7 +253,7 @@ func fetchCached(ctx context.Context, kind, key, url string, ttl time.Duration, 
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("User-Agent", "interlace (+https://github.com/Szmelc-INC/Interlace)")
+	req.Header.Set("User-Agent", userAgent)
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return stale(err)

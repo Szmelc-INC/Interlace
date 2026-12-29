@@ -201,6 +201,56 @@ func TestCheatLookup(t *testing.T) {
 	}
 }
 
+// cheat.sh sends its HTML page to clients it does not take for curl.
+func TestCheatHTML(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("INTERLACE_DOC_CACHE", dir)
+	t.Setenv("INTERLACE_OFFLINE", "")
+	const page = "<html>\n<head><title>cheat.sh/x</title></head><option>x</option></html>"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/web" || !strings.Contains(r.UserAgent(), "curl"):
+			w.Write([]byte(page))
+		case r.URL.Path == "/:list":
+			w.Write([]byte(":help\ntar\n"))
+		default:
+			w.Write([]byte("# wtf\nwtf IMO\n"))
+		}
+	}))
+	defer srv.Close()
+	old := CheatURL
+	CheatURL = srv.URL
+	defer func() { CheatURL = old }()
+	ctx := context.Background()
+
+	if _, err := (cheatSource{}).Lookup(ctx, "web"); !errors.Is(err, ErrNoPage) {
+		t.Fatalf("html answer: %v", err)
+	}
+	if _, err := os.Stat(cachePath("cheat", "web")); err == nil {
+		t.Fatal("html answer was cached")
+	}
+	// Pages cached by older versions are fetched again, never served.
+	for _, key := range []string{"wtf", ":list"} {
+		if err := os.MkdirAll(filepath.Join(dir, "cheat"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(cachePath("cheat", key), []byte("<!DOCTYPE html>\n"+page), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("INTERLACE_OFFLINE", "1")
+	if _, err := (cheatSource{}).Lookup(ctx, "wtf"); !errors.Is(err, ErrNoPage) {
+		t.Fatalf("offline cached html: %v", err)
+	}
+	t.Setenv("INTERLACE_OFFLINE", "")
+	if d, err := (cheatSource{}).Lookup(ctx, "wtf"); err != nil || !strings.Contains(d.Markdown, "wtf IMO") {
+		t.Fatalf("cached html: %+v %v", d, err)
+	}
+	if items, err := (cheatSource{}).List(ctx); err != nil || len(items) != 1 || items[0].ID != "tar" {
+		t.Fatalf("list: %+v %v", items, err)
+	}
+}
+
 func TestTldrLookup(t *testing.T) {
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "common"), 0o755)
